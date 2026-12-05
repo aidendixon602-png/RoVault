@@ -1,0 +1,128 @@
+/* Frontend smoke test — boots the real app in happy-dom and exercises
+ * the lock screen, vault creation, view routing and account cards.
+ * Run: node smoke.mjs   (server not required)                        */
+import { Window } from 'happy-dom';
+import fs from 'node:fs';
+
+const html = fs.readFileSync('./public/index.html', 'utf8').replace('__RAM_TOKEN__', 'smoke-token');
+
+const window = new Window({ url: 'http://localhost:3000/' });
+const { document } = window;
+
+/* expose browser-ish globals for the app modules */
+globalThis.window = window;
+globalThis.document = document;
+globalThis.location = window.location;
+globalThis.navigator = window.navigator;
+globalThis.localStorage = window.localStorage;
+globalThis.Event = window.Event;
+globalThis.HTMLElement = window.HTMLElement;
+globalThis.Node = window.Node;
+try {
+  Object.defineProperty(window, 'crypto', { value: globalThis.crypto, configurable: true });
+} catch { /* keep happy-dom's */ }
+window.RAM_TOKEN = 'smoke-token';
+
+const failures = [];
+const ok = (cond, msg) => {
+  if (cond) console.log(`  ✓ ${msg}`);
+  else {
+    console.log(`  ✗ ${msg}`);
+    failures.push(msg);
+  }
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const $ = (s) => document.querySelector(s);
+
+/* capture errors thrown inside event listeners */
+process.on('uncaughtException', (e) => failures.push('uncaught: ' + e.message));
+process.on('unhandledRejection', (e) => failures.push('unhandled: ' + (e?.message || e)));
+
+/* load the page */
+document.write(html);
+await sleep(50);
+ok(!!$('#lock-screen'), 'lock screen element present');
+
+/* boot the app */
+console.log('· importing app.js (runs init)');
+await import('./public/js/app.js');
+await sleep(150);
+
+ok($('#lock-screen') && !$('#lock-screen').classList.contains('hidden'), 'lock screen visible on first run');
+ok(!$('#create-form').classList.contains('hidden'), 'create form shown for fresh vault');
+ok($('#unlock-form').classList.contains('hidden'), 'unlock form hidden on fresh vault');
+
+/* create a vault */
+$('#create-pass').value = 'test1234';
+$('#create-pass2').value = 'test1234';
+$('#create-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+await sleep(500);
+ok($('#app') && !$('#app').classList.contains('hidden'), 'app shell visible after vault creation');
+ok($('#lock-screen').classList.contains('hidden'), 'lock screen hidden after creation');
+ok(!!$('.empty-state'), 'empty state rendered with no accounts');
+
+/* add account via the store (as the UI would) */
+const store = await import('./public/js/store.js');
+store.addAccount({ username: 'SmokeTester', alias: 'qa', group: 'Main', notes: 'from smoke test' });
+window.dispatchEvent(new window.Event('hashchange'));
+await sleep(100);
+ok(!!$('.acct-card'), 'account card renders after add');
+ok(document.body.innerHTML.includes('SmokeTester'), 'username visible');
+ok(!!$('.group-item'), 'groups panel rendered');
+
+/* route through every view */
+const routes = [
+  ['#/launch', 'Destination', 'launch view'],
+  ['#/servers', 'Server Browser', 'servers view'],
+  ['#/settings', 'Change master password', 'settings view'],
+  ['#/help', 'Getting started', 'help view'],
+  ['#/accounts', 'Select all shown', 'accounts view (toolbar)'],
+];
+for (const [hash, marker, label] of routes) {
+  window.location.hash = hash;
+  window.dispatchEvent(new window.Event('hashchange'));
+  await sleep(80);
+  ok(document.body.innerHTML.includes(marker), label);
+}
+
+/* theme toggle */
+const before = document.documentElement.dataset.theme;
+$('#theme-toggle').dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(50);
+ok(document.documentElement.dataset.theme !== before, 'theme toggles');
+
+/* add-account modal opens */
+$('#add-account-btn').dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(80);
+ok(!!$('.modal'), 'add account modal opens');
+ok(document.body.innerHTML.includes('user:pass'), 'bulk tab present');
+$('.modal-x')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(50);
+ok(!$('.modal'), 'modal closes');
+
+/* lock */
+$('#lock-btn').dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(80);
+ok(!$('#lock-screen').classList.contains('hidden'), 'lock button returns to lock screen');
+ok(!$('#unlock-form').classList.contains('hidden'), 'unlock form shown after lock');
+
+/* wrong password rejected, right password accepted */
+$('#unlock-pass').value = 'wrong';
+$('#unlock-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+await sleep(250);
+ok(!$('#unlock-error').classList.contains('hidden'), 'wrong password rejected');
+ok($('#app').classList.contains('hidden'), 'still locked after wrong password');
+$('#unlock-pass').value = 'test1234';
+$('#unlock-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+await sleep(300);
+ok(!$('#app').classList.contains('hidden'), 'correct password unlocks');
+ok(!!$('.acct-card'), 'accounts restored after re-unlock (encryption round-trip)');
+
+console.log('');
+if (failures.length) {
+  console.log(`SMOKE TEST FAILED — ${failures.length} problem(s):`);
+  for (const f of failures) console.log('  - ' + f);
+  process.exit(1);
+}
+console.log('SMOKE TEST PASSED — all checks green ✅');
+process.exit(0);

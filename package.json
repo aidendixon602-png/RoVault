@@ -1,0 +1,22 @@
+{
+  "name": "roblox-account-manager-web",
+  "version": "1.0.0",
+  "description": "Encrypted local Roblox account manager with game launching, server browser and multi-account workflows. Inspired by Roblox Account Manager (ic3w0lf22) and Roblox MultiHub.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OWNER/REPO.git"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node check.mjs",
+    "test": "node smoke.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4"
+  }
+}
