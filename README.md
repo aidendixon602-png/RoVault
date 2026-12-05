@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node ≥18](https://img.shields.io/badge/node-%E2%89%A518-brightgreen.svg)](https://nodejs.org)
 [![CI](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml/badge.svg)](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.2.0-blue.svg)](https://github.com/aidendixon602-png/RoVault/releases)
+[![Release](https://img.shields.io/badge/release-v1.3.0-blue.svg)](https://github.com/aidendixon602-png/RoVault/releases)
 
 A full-featured, **local-first Roblox account manager** that runs in your browser.
 Inspired by [Roblox Account Manager](https://github.com/ic3w0lf22/Roblox-Account-Manager) (ic3w0lf22, archived) and
@@ -30,6 +30,7 @@ Cookies are sent only to Roblox itself, through the bundled local server.
 | **Discord security alerts** | Webhook relay (`/api/notify`) posts vault unlocks, **failed unlock attempts**, exports, password changes, account add/delete and sensitive cookie/launch-link copies to your Discord — validated to `discord.com` only, throttled, secrets never included |
 | **v1.1 automation** | Cookie **auto-refresh** on an interval (30 min–24 h) with 🚨 newly-expired alerts · **drag-and-drop** manual card ordering · **💰 Robux / ⭐ Premium / account-age badges** via official economy + `validate-membership` APIs · **clipboard auto-clear** for sensitive copies (default 30 s) · in-app **activity log** |
 | **v1.2 workspace** | **Import wizard** — RAM/MultiHub JSON, CSV, `user:pass`, cookie lists with preview + dedupe + optional cookie validation · **Command palette** (`Ctrl+K`) — jump to accounts, games, groups, actions · **PWA** — installable app + token-safe offline shell |
+| **v1.3 parity** | **Startup signed-out check** after every unlock · **Launch all / ⏹ Stop all** · **🎲 Random server** · **bulk Details** (age/Robux/Premium) · **Follow-a-player** via presence · **Presets** (save/restore launch workspaces, optional offer after unlock) · **Auto-backups** (rotating encrypted snapshots) |
 | **Local API** | The server exposes a small authenticated HTTP API (see below) |
 
 ## Run

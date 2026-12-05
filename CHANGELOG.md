@@ -3,6 +3,32 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] — 2026-12-05
+
+### Added
+- **Startup signed-out check** — every unlock sweeps all cookies once and
+  reports which accounts got signed out (in-app activity + 🚨 Discord for
+  failures), MultiHub-style.
+- **Launch all / ⏹ Stop all** — one button queues every account regardless
+  of selection; Stop breaks the queue cleanly after the current launch and
+  reports how many were skipped.
+- **🎲 Random server** — join a randomly picked server from the loaded
+  server-browser list (alongside smallest-first join).
+- **Bulk Details view** — select many accounts → *Details* for a single
+  panel of status, age, Robux, Premium and last-used; *Refresh details*
+  re-checks Roblox live from inside the modal.
+- **👥 Follow a player** — enter a username; RoVault resolves their current
+  game via presence (using one of your logged-in accounts) and loads it
+  into Launch. Robux's public APIs don't expose a player's exact server,
+  so you join that game's server list from there.
+- **Presets / workspaces** — save the whole Launch setup (game, Job ID,
+  shuffle, delay, target accounts), then Load or Run it from Settings →
+  Presets or the Launch page. Optional *offer after unlock* toggle.
+- **Auto-backups** — rotating encrypted snapshots of the vault file taken
+  automatically (keeps the last 3, at most one per 30 min while you work);
+  restore latest, download, or clear from Settings → Backup & data.
+  Wiped by *Delete everything* like everything else.
+
 ## [1.2.0] — 2026-12-05
 
 ### Added
@@ -111,6 +137,7 @@ Initial release — the full web edition feature set.
   `npm test` (25-check happy-dom smoke test incl. encryption round-trip),
   GitHub Actions CI.
 
+[1.3.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.3.0
 [1.2.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.2.0
 [1.1.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.1.0
 [1.0.1]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.1

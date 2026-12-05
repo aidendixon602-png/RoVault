@@ -35,23 +35,29 @@ alerted to your Discord channel via a hardened `/api/notify` relay.
 - ✅ **Command palette (Ctrl+K)** — jump to accounts, games, groups, actions *(shipped v1.2.0)*
 - ✅ **PWA** — installable app icon + offline shell, token-safe caching *(shipped v1.2.0)*
 
-### v1.3 — "Launch Lab"
-- **Presets / workspaces** — save *accounts + game + delay + options* as a
-  named preset, one-click restore, optional auto-run at startup (MultiHub parity)
-- **Follow-a-player** join (join wherever a friend is playing)
+### v1.3 — MultiHub parity pack ✅ shipped (2026-12-05)
+- ✅ **Startup signed-out check** — sweep every cookie after unlock, report sign-outs
+- ✅ **Launch all / ⏹ Stop all** queue control
+- ✅ **🎲 Random server** join from the server browser
+- ✅ **Bulk Details** — age / Robux / Premium / status for the whole selection
+- ✅ **Follow-a-player** — load the game a player is in via presence
+- ✅ **Presets / workspaces** — save + one-click restore, optional offer after unlock
+- ✅ **Auto-backups** — rotating encrypted snapshots (last 3, every 30 min)
+
+### v1.4 — "Launch Lab" (remaining)
 - **Scheduler** — staggered waves ("launch 10 accounts at 3:00, 5 s apart")
 - Per-account launch preferences (default place, preferred server size)
 - Saved shareable join-links vault with visible expiry countdown
 - Multi-select game queue ("server-hop circuit" across N places)
 
-### v1.4 — "Server Intelligence"
+### v1.5 — "Server Intelligence"
 - Auto-refresh + filters (min players, max ping, full/empty)
 - Region hints and ping sort; favorite servers; server history
 - "Join my friends' server" helper via presence data
 - Mass-join a chosen server with a whole group, one button (already partly
   there — add progress UI, retry, and per-account result tracking)
 
-### v1.5 — "Security Hardening"
+### v1.6 — "Security Hardening"
 - **Passkey / WebAuthn unlock** (or password + keyfile second factor)
 - Per-route auto-lock; lock on window blur (optional)
 - Tamper-evident vault log (what changed, when — never stores secrets)
@@ -59,7 +65,7 @@ alerted to your Discord channel via a hardened `/api/notify` relay.
   fully offline-friendly design)
 - Hardened CSP + subresource integrity once CDN use is eliminated
 
-### v1.6 — "Sync & Backup"
+### v1.7 — "Sync & Backup"
 - **User-owned cloud sync** — E2E-encrypted vault sync to *your* storage:
   Google Drive / Dropbox / WebDAV (bring your own OAuth app or app-password)
 - Scheduled encrypted backups with rotation (keep last N)

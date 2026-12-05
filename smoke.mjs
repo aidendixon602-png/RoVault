@@ -45,6 +45,7 @@ ok(!!$('#lock-screen'), 'lock screen element present');
 
 /* boot the app */
 console.log('· importing app.js (runs init)');
+window.__SMOKE__ = true; // v1.3.0: suppress the startup network sweep in tests
 await import('./public/js/app.js');
 await sleep(150);
 
@@ -85,6 +86,31 @@ for (const [hash, marker, label] of routes) {
   ok(document.body.innerHTML.includes(marker), label);
 }
 
+/* v1.3.0: launch view controls + source-level wiring checks */
+window.location.hash = '#/launch';
+await sleep(90);
+ok(!!document.querySelector('[data-act="launch-all"]'), 'Launch all button present');
+ok(!!document.querySelector('#follow-name'), 'follow-a-player input present');
+ok(!document.querySelector('[data-act="stop-queue"]'), 'Stop all hidden while no queue runs');
+const appSrc = fs.readFileSync('./public/js/app.js', 'utf8');
+ok(appSrc.includes("case 'srv-random'"), 'random server handler wired');
+ok(appSrc.includes('runStartupCheck'), 'startup signed-out check wired');
+ok(appSrc.includes('state.queueStop = true'), 'queue stop flag wired');
+
+/* v1.3.0: bulk details modal */
+window.location.hash = '#/accounts';
+await sleep(90);
+document.querySelector('[data-act="select-all"]')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(80);
+ok(!!document.querySelector('[data-act="bulk-details"]'), 'bulk Details button in selection bar');
+document.querySelector('[data-act="bulk-details"]')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(90);
+ok(!!document.querySelector('.modal') && document.body.innerHTML.includes('Premium'), 'bulk details modal with Premium column');
+document.querySelector('.modal-x')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(60);
+document.querySelector('[data-act="bulk-clear"]')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(60);
+
 /* discord webhook settings (v1.0.1) */
 window.location.hash = '#/settings';
 window.dispatchEvent(new window.Event('hashchange'));
@@ -107,6 +133,18 @@ await sleep(90);
 ok(!!document.querySelector('#wiz-drop'), 'import wizard opens with drop zone');
 document.querySelector('.modal-x')?.dispatchEvent(new window.Event('click', { bubbles: true }));
 await sleep(60);
+
+/* v1.3.0: presets + auto-backups in settings */
+ok(!!document.querySelector('#preset-name'), 'preset save input in settings');
+ok(!!document.querySelector('#offer-preset-toggle'), 'preset offer toggle in settings');
+ok(!!document.querySelector('[data-act="ab-restore"]'), 'auto-backup restore button in settings');
+const presetIn = document.querySelector('#preset-name');
+if (presetIn) {
+  presetIn.value = 'Smoke preset';
+  document.querySelector('[data-act="preset-save"]')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+  await sleep(90);
+  ok(document.body.innerHTML.includes('Smoke preset'), 'preset saved and listed');
+}
 
 /* v1.1.0: manual sort option + draggable cards */
 window.location.hash = '#/accounts';

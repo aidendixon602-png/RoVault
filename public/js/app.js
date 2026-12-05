@@ -1,7 +1,7 @@
 /* Roblox Account Manager — main app */
 import * as store from './store.js';
 import * as api from './api.js';
-import { notify, COLORS } from './notify.js';
+import { notify, logActivity, COLORS } from './notify.js';
 import {
   $, $$, esc, sleep, fmtRel, fmtNum, toast, openModal, confirmDialog,
   showContextMenu, hideContextMenu, copyText, download, avatarHTML, openProtocol,
@@ -25,6 +25,7 @@ const state = {
   servers: { rows: [], cursor: null, stack: [], loading: false, order: 'Asc', placeId: null },
   queueLog: [],
   launching: false,
+  queueStop: false, // set by Stop all — breaks the launch loop
   statusRunning: false,
   dragId: null, // drag-and-drop reorder (manual sort)
 };
@@ -73,12 +74,18 @@ function enterApp() {
   startScheduler();
   if (!location.hash) location.hash = '#/accounts';
   route();
+  // v1.3.0: startup signed-out check + optional preset offer
+  setTimeout(() => {
+    runStartupCheck().catch(() => { /* network errors already toasted */ });
+    maybeOfferPreset().catch(() => { /* user dismissed or pref off */ });
+  }, 900);
 }
 
 function doLock() {
   store.lock();
   state.selection.clear();
   state.statusRunning = false;
+  startupChecked = false;
   stopScheduler();
   showLock('unlock');
   toast('Vault locked', 'ok', 1800);
@@ -269,6 +276,7 @@ function bindShell() {
     const ids = [...state.selection];
     if (act === 'bulk-clear') { state.selection.clear(); render(); }
     if (act === 'bulk-launch') { location.hash = '#/launch'; setTimeout(() => render(), 0); }
+    if (act === 'bulk-details') bulkDetailsModal(ids);
     if (act === 'bulk-refresh') refreshStatus(ids);
     if (act === 'bulk-move') moveGroupModal(ids);
     if (act === 'bulk-delete') {
@@ -418,6 +426,7 @@ function updateBulkBar() {
   bar.innerHTML = `
     <span class="count">${state.selection.size} selected</span>
     <button class="btn sm primary" data-act="bulk-launch">🚀 Launch</button>
+    <button class="btn sm" data-act="bulk-details">Details</button>
     <button class="btn sm" data-act="bulk-move">Move to group…</button>
     <button class="btn sm" data-act="bulk-refresh">Refresh status</button>
     <button class="btn sm danger" data-act="bulk-delete">Delete</button>
@@ -1168,6 +1177,14 @@ function renderLaunch(root) {
           : ''
       }
 
+      <div class="id-row mt" style="padding-top:10px;border-top:1px dashed var(--border)">
+        <label class="field grow" style="margin:0"><span>👥 Follow a player — load the game they're playing right now</span>
+          <input type="text" id="follow-name" placeholder="Roblox username" autocomplete="off" />
+        </label>
+        <button class="btn primary" data-act="follow-player">Find & load</button>
+      </div>
+      <div class="muted" style="margin-top:6px;font-size:12px">Uses presence data from one of your logged-in accounts. Roblox doesn't expose a player's exact server to apps, so you'll join that game's server list — pick the server from there.</div>
+
       ${
         v.recents.length
           ? `<div class="chips-row">${v.recents
@@ -1218,12 +1235,19 @@ function renderLaunch(root) {
       <h3>🚀 Actions</h3>
       <div class="launch-actions">
         <button class="btn primary lg" data-act="launch" ${state.launching ? 'disabled' : ''}>Launch ${state.launching ? '…' : 'as account(s)'}</button>
+        ${
+          state.launching
+            ? `<button class="btn lg danger" data-act="stop-queue">⏹ Stop all</button>`
+            : `<button class="btn lg" data-act="launch-all">🚀 Launch all</button>`
+        }
         <button class="btn lg" data-act="quick-launch">Open in Roblox app</button>
         <button class="btn lg" data-act="copy-link">Copy launch link ⚠</button>
         <button class="btn lg ghost" data-act="save-to-accounts">💾 Save place to targets</button>
+        <button class="btn lg ghost" data-act="preset-save-launch">💾 Save preset</button>
       </div>
       <div class="muted mt" style="font-size:12.5px">
         <b>Launch as account(s)</b> gets a one-time login ticket per account from its cookie — each client joins <i>as that account</i>.
+        <b>Launch all</b> ignores the selection and queues every account.
         <b>Open in Roblox app</b> just opens the game with whoever is signed into the Roblox app.
         Approve the browser's “Open Roblox?” prompt (tick <i>Always allow</i> to streamline).
       </div>
@@ -1377,6 +1401,7 @@ async function runLaunchQueue(opts = {}) {
   }
 
   state.launching = true;
+  state.queueStop = false;
   state.queueLog = [];
   render();
   showProgress(`0/${withCookie.length}`);
@@ -1386,7 +1411,13 @@ async function runLaunchQueue(opts = {}) {
   const delay = Math.max(1, Number(store.vault.settings.launchDelay) || 3);
   let ok = 0;
   let fail = 0;
+  let stopped = false;
   for (let i = 0; i < withCookie.length; i++) {
+    if (state.queueStop) {
+      stopped = true;
+      logQueue('stop', 'err', `⏹ stopped — ${withCookie.length - i} account(s) skipped`);
+      break;
+    }
     const acc = withCookie[i];
     logQueue(acc.username, 'run', 'requesting login ticket…');
     try {
@@ -1406,18 +1437,24 @@ async function runLaunchQueue(opts = {}) {
       logQueue(acc.username, 'err', ex.message);
     }
     showProgress(`${i + 1}/${withCookie.length}`);
-    if (i < withCookie.length - 1) await sleep(delay * 1000);
+    if (i < withCookie.length - 1 && !state.queueStop) await sleep(delay * 1000);
   }
 
   store.touchRecents(place);
   state.launching = false;
+  state.queueStop = false;
   hideProgress();
   render();
-  logQueue('done', fail ? 'run' : 'ok', `${ok} launched${fail ? `, ${fail} failed` : ''}`);
-  toast(
-    fail ? `Launched ${ok}, ${fail} failed — check the log` : `Launched ${ok} account${ok === 1 ? '' : 's'} 🚀`,
-    fail ? 'warn' : 'ok'
-  );
+  if (stopped) {
+    logQueue('done', 'run', `stopped — ${ok} launched, ${withCookie.length - ok - fail} skipped`);
+    toast(`Queue stopped — ${ok} launched`, 'warn');
+  } else {
+    logQueue('done', fail ? 'run' : 'ok', `${ok} launched${fail ? `, ${fail} failed` : ''}`);
+    toast(
+      fail ? `Launched ${ok}, ${fail} failed — check the log` : `Launched ${ok} account${ok === 1 ? '' : 's'} 🚀`,
+      fail ? 'warn' : 'ok'
+    );
+  }
 }
 
 function quickLaunch() {
@@ -1500,6 +1537,7 @@ function renderServers(root) {
       <div class="toolbar" style="margin-bottom:12px">
         <button class="btn sm primary" data-act="srv-refresh" ${s.loading ? 'disabled' : ''}>${s.loading ? 'Loading…' : '↻ Refresh'}</button>
         <button class="btn sm" data-act="srv-smallest" ${!rows.length ? 'disabled' : ''}>Join smallest server</button>
+        <button class="btn sm" data-act="srv-random" ${!rows.length ? 'disabled' : ''} title="Join a randomly picked server from the loaded list">🎲 Random server</button>
         <div class="spacer"></div>
         <select data-act="srv-order">
           <option value="Asc" ${s.order === 'Asc' ? 'selected' : ''}>Smallest first</option>
@@ -1678,6 +1716,39 @@ function renderSettings(root) {
       </div>
 
       <div class="panel">
+        <h3>🚀 Presets <span class="muted" style="font-weight:400;font-size:12.5px;text-transform:none">— saved workspaces</span></h3>
+        <div class="muted" style="margin:-4px 0 10px;font-size:12px">A preset captures the Launch view: game, Job ID, shuffle, delay and target accounts. Load or re-run it any time.</div>
+        <div class="setting-row">
+          <div><div class="s-label">Save current setup</div><div class="s-desc">Captures whatever the Launch view holds right now.</div></div>
+          <div class="s-ctl">
+            <input type="text" id="preset-name" placeholder="Preset name…" autocomplete="off" style="width:150px" />
+            <button class="btn sm primary" data-act="preset-save">Save</button>
+          </div>
+        </div>
+        <label class="check mt">
+          <input type="checkbox" id="offer-preset-toggle" ${store.prefs.offerPresetOnUnlock ? 'checked' : ''} />
+          Offer my most-used preset after unlocking
+        </label>
+        ${
+          (store.prefs.presets || []).length
+            ? `<div class="queue-log mt" style="max-height:200px">${(store.prefs.presets || [])
+                .map(
+                  (p) => `<div class="queue-line">
+                    <span class="who" style="min-width:110px">${esc(p.name)}</span>
+                    <span class="muted" style="flex:1">${p.placeId ? `Place ${esc(String(p.placeId))}` : 'no game'} · ${p.target === 'selection' ? `${(p.accountIds || []).length} selected` : esc(p.target || 'all')} · ${new Date(p.createdAt).toLocaleDateString()}</span>
+                    <span style="display:flex;gap:6px">
+                      <button class="btn sm" data-act="preset-load" data-id="${esc(p.id)}">Load</button>
+                      <button class="btn sm primary" data-act="preset-run" data-id="${esc(p.id)}">Run</button>
+                      <button class="btn sm ghost" data-act="preset-delete" data-id="${esc(p.id)}" title="Delete preset">✕</button>
+                    </span>
+                  </div>`
+                )
+                .join('')}</div>`
+            : '<div class="empty-note">No presets yet — set up the Launch view, then save it here (or hit “💾 Save preset” on the Launch page).</div>'
+        }
+      </div>
+
+      <div class="panel">
         <h3>💾 Backup & data</h3>
         <div class="setting-row">
           <div><div class="s-label">Export encrypted backup</div><div class="s-desc">Portable vault file — restore with your master password.</div></div>
@@ -1687,6 +1758,21 @@ function renderSettings(root) {
           <div><div class="s-label">Import backup</div><div class="s-desc">Restore an encrypted RoVault vault file (merge or replace).</div></div>
           <div class="s-ctl"><button class="btn sm" data-act="import-vault">Import…</button></div>
         </div>
+        ${(() => {
+          const ab = store.autoBackupInfo();
+          return `<div class="setting-row">
+            <div><div class="s-label">Auto-backups</div><div class="s-desc">${
+              ab.count
+                ? `${ab.count} snapshot${ab.count > 1 ? 's' : ''} · latest ${new Date(ab.lastAt).toLocaleString()} · keeps last 3, every 30 min while you work`
+                : 'No snapshots yet — taken automatically as you work (last 3, encrypted, every 30 min).'
+            }</div></div>
+            <div class="s-ctl">
+              <button class="btn sm" data-act="ab-restore" ${ab.count ? '' : 'disabled'}>Restore latest…</button>
+              <button class="btn sm" data-act="ab-download" ${ab.count ? '' : 'disabled'}>Download</button>
+              <button class="btn sm ghost" data-act="ab-clear" ${ab.count ? '' : 'disabled'}>Clear</button>
+            </div>
+          </div>`;
+        })()}
         <div class="setting-row">
           <div><div class="s-label">Import accounts from file</div><div class="s-desc">Wizard for RAM/MultiHub JSON, CSV, <code>user:pass</code> lists and cookie lists — preview first, validate cookies after.</div></div>
           <div class="s-ctl"><button class="btn sm" data-act="import-wizard">Wizard…</button></div>
@@ -1708,7 +1794,7 @@ function renderSettings(root) {
       <div class="panel">
         <h3>ℹ️ About</h3>
         <p class="muted" style="margin-top:0;font-size:13px;line-height:1.7">
-          <b style="color:var(--text)">RoVault v1.1.0</b> — Roblox Account Manager, Web Edition<br/>
+          <b style="color:var(--text)">RoVault v1.3.0</b> — Roblox Account Manager, Web Edition<br/>
           An open-source-style local tool inspired by
           <a href="https://github.com/ic3w0lf22/Roblox-Account-Manager" target="_blank" rel="noopener" style="color:var(--accent)">Roblox Account Manager</a>
           (ic3w0lf22) and
@@ -1909,6 +1995,11 @@ function renderHelp(root) {
       <tr><td>Import wizard — RAM/MultiHub JSON, CSV, user:pass, cookie lists</td><td>Accounts → Add → File · or Settings</td></tr>
       <tr><td>Command palette — jump anywhere, run any action</td><td><code>Ctrl+K</code> or the ⌘ button</td></tr>
       <tr><td>Installable app + offline shell (PWA)</td><td>Browser install prompt / manifest</td></tr>
+      <tr><td>Startup check — reports which cookies got signed out</td><td>Runs automatically after every unlock</td></tr>
+      <tr><td>Launch all / ⏹ Stop all — queue control</td><td>Launch page → Actions</td></tr>
+      <tr><td>🎲 Random server · 👥 Follow a player</td><td>Server browser · Launch page</td></tr>
+      <tr><td>Presets — save/restore a whole launch workspace</td><td>Launch → 💾 Save preset · Settings → Presets</td></tr>
+      <tr><td>Auto-backups — rotating encrypted snapshots (keeps 3)</td><td>Settings → Backup &amp; data</td></tr>
       <tr><td>Local HTTP API</td><td>This server — see README</td></tr>
     </table>
 
@@ -2065,6 +2156,71 @@ function bindViewEvents() {
       case 'launch':
         runLaunchQueue();
         break;
+      case 'launch-all':
+        state.target = 'all';
+        render();
+        runLaunchQueue();
+        break;
+      case 'stop-queue':
+        state.queueStop = true;
+        logQueue('stop', 'run', 'stopping after the current account…');
+        toast('Stopping after the current launch…', 'warn', 2500);
+        break;
+      case 'preset-save-launch':
+        openPresetSaveModal();
+        break;
+      case 'follow-player': {
+        const fname = ($('#follow-name')?.value || '').trim();
+        if (!fname) {
+          toast('Enter the Roblox username to follow', 'warn');
+          break;
+        }
+        const withCookie = store.vault.accounts.filter((a) => a.cookie);
+        if (!withCookie.length) {
+          toast('Add an account with a cookie first — presence lookups need one', 'err');
+          break;
+        }
+        showProgress(`Looking up ${fname}…`);
+        try {
+          const { users } = await api.lookupUsernames([fname]);
+          const hit = (users || []).find(
+            (u) => (u.name || '').toLowerCase() === fname.toLowerCase()
+          ) || users?.[0];
+          if (!hit) {
+            hideProgress();
+            toast(`No Roblox user named “${esc(fname)}”`, 'err');
+            break;
+          }
+          const p = await api.getPresence(withCookie[0].cookie, [hit.id]);
+          const pres = p?.userPresence?.[0] || p?.userPresences?.[0];
+          const placeId = pres?.placeId || pres?.rootPlaceId;
+          if (!placeId) {
+            hideProgress();
+            toast(`${esc(hit.name)} isn't in a game right now`, 'warn');
+            break;
+          }
+          state.placeDraft = String(placeId);
+          const pl = await api.getPlace(placeId);
+          state.currentPlace = pl;
+          store.prefs.lastPlace = pl;
+          store.savePrefs();
+          state.jobDraft = '';
+          state.shuffle = false;
+          state.servers = { rows: [], cursor: null, stack: [], loading: false, order: state.servers.order, placeId: null };
+          hideProgress();
+          render();
+          toast(
+            `Following <b>${esc(hit.name)}</b> — they're in <b>${esc(pl.name)}</b>. Load servers to see the list.`,
+            'ok',
+            5500
+          );
+          logActivity('accounts', '👥 Follow-a-player', `${hit.name} → ${pl.name}`);
+        } catch (ex) {
+          hideProgress();
+          toast(ex.message || 'Player lookup failed', 'err');
+        }
+        break;
+      }
       case 'quick-launch':
         quickLaunch();
         break;
@@ -2139,6 +2295,17 @@ function bindViewEvents() {
         const smallest = [...state.servers.rows].sort((a, b) => a.playing - b.playing)[0];
         if (!smallest) break;
         runLaunchQueue({ jobId: smallest.id });
+        break;
+      }
+      case 'srv-random': {
+        const rows = state.servers.rows;
+        if (!rows.length) {
+          toast('Load servers first — hit Refresh', 'warn');
+          break;
+        }
+        const pick = rows[Math.floor(Math.random() * rows.length)];
+        logQueue('random', 'run', `picked server ${pick.id.slice(0, 8)}… (${pick.playing}/${pick.maxPlayers})`);
+        runLaunchQueue({ jobId: pick.id });
         break;
       }
 
@@ -2216,6 +2383,73 @@ function bindViewEvents() {
         render();
         toast('Activity log cleared', 'ok', 1600);
         break;
+
+      /* presets (v1.3.0) */
+      case 'preset-save': {
+        const input = $('#preset-name');
+        const name = (input?.value || '').trim();
+        if (!name) {
+          toast('Name the preset first', 'warn');
+          break;
+        }
+        capturePreset(name);
+        break;
+      }
+      case 'preset-load': {
+        const p = (store.prefs.presets || []).find((x) => x.id === el.dataset.id);
+        if (p) loadPreset(p);
+        break;
+      }
+      case 'preset-run': {
+        const p = (store.prefs.presets || []).find((x) => x.id === el.dataset.id);
+        if (p) loadPreset(p, { run: true });
+        break;
+      }
+      case 'preset-delete': {
+        store.prefs.presets = (store.prefs.presets || []).filter((x) => x.id !== el.dataset.id);
+        store.savePrefs();
+        render();
+        toast('Preset deleted', 'ok', 1600);
+        break;
+      }
+
+      /* auto-backups (v1.3.0) */
+      case 'ab-restore': {
+        const slots = store.listAutoBackups();
+        if (!slots.length) {
+          toast('No auto-backups yet', 'warn');
+          break;
+        }
+        importFlow(slots[0].blob);
+        break;
+      }
+      case 'ab-download': {
+        const slots = store.listAutoBackups();
+        if (!slots.length) {
+          toast('No auto-backups yet', 'warn');
+          break;
+        }
+        download(
+          `rovault-autobackup-${new Date(slots[0].ts).toISOString().slice(0, 16).replace(':', '')}.json`,
+          slots[0].blob
+        );
+        notify('sensitive', '💾 Auto-backup downloaded', 'Encrypted snapshot exported to downloads.', COLORS.info);
+        toast('Auto-backup downloaded', 'ok');
+        break;
+      }
+      case 'ab-clear': {
+        const ok = await confirmDialog({
+          title: 'Clear auto-backups?',
+          message: 'Deletes the locally stored snapshots. Your main vault is untouched — manual exports stay wherever you saved them.',
+          confirmLabel: 'Clear snapshots',
+          danger: true,
+        });
+        if (!ok) break;
+        store.clearAutoBackups();
+        render();
+        toast('Auto-backups cleared', 'ok', 1800);
+        break;
+      }
     }
   });
 
@@ -2249,6 +2483,12 @@ function bindViewEvents() {
       if (el.checked) {
         toast('Multi Roblox stored as ON — running several clients needs a desktop multi-instance setup and may break Roblox rules', 'warn', 6000);
       }
+      return;
+    }
+    if (el.id === 'offer-preset-toggle') {
+      store.prefs.offerPresetOnUnlock = el.checked;
+      store.savePrefs();
+      toast(el.checked ? 'Preset offer enabled after unlock' : 'Preset offer disabled', 'ok', 2200);
       return;
     }
     const set = el.dataset.set;
@@ -2856,6 +3096,193 @@ async function runImport(wiz, body) {
     'ok',
     4500
   );
+}
+
+/* ================================================================
+   Startup check · presets · follow-player · bulk details (v1.3.0)
+   ================================================================ */
+let startupChecked = false;
+
+/** MultiHub-style startup sweep: verify every cookie once after unlock. */
+async function runStartupCheck() {
+  if (startupChecked || !store.vault || window.__SMOKE__) return;
+  startupChecked = true;
+  const accounts = store.vault.accounts;
+  if (!accounts.length) return;
+  await sleep(400);
+  if (!store.vault) return;
+  await refreshStatus(accounts.map((a) => a.id));
+  if (!store.vault) return;
+  const expired = accounts.filter((a) => a.cookieStatus === 'expired').length;
+  const unknown = accounts.filter((a) => a.cookieStatus === 'unknown').length;
+  if (expired || unknown) {
+    logActivity(
+      'security',
+      '🔐 Startup check',
+      `${expired} signed out, ${unknown} unverified — of ${accounts.length} accounts`,
+      COLORS.bad
+    );
+  } else {
+    logActivity('security', '🔐 Startup check', `All ${accounts.length} cookies valid ✓`, COLORS.ok);
+  }
+}
+
+/** Optionally offer the most-used preset right after unlock (Settings toggle). */
+async function maybeOfferPreset() {
+  if (window.__SMOKE__ || !store.prefs.offerPresetOnUnlock) return;
+  const presets = store.prefs.presets || [];
+  if (!presets.length || !store.vault?.accounts?.length) return;
+  await sleep(1600);
+  if (!store.vault) return;
+  const last = [...presets].sort(
+    (a, b) => (b.lastUsedAt || b.createdAt) - (a.lastUsedAt || a.createdAt)
+  )[0];
+  const ok = await confirmDialog({
+    title: 'Restore preset?',
+    message: `Load <b>${esc(last.name)}</b> — game, target accounts, delay and shuffle — from your last session?`,
+    confirmLabel: 'Restore preset',
+  });
+  if (ok && store.vault) await loadPreset(last);
+}
+
+function capturePreset(name) {
+  const p = {
+    id: crypto.randomUUID(),
+    name,
+    createdAt: Date.now(),
+    lastUsedAt: Date.now(),
+    placeId: state.currentPlace?.placeId || (state.placeDraft || '').trim() || null,
+    jobId: (state.jobDraft || '').trim(),
+    shuffle: !!state.shuffle,
+    delaySecs: Number(store.vault.settings.launchDelay) || 3,
+    target: state.target,
+    accountIds: state.target === 'selection' ? [...state.selection] : [],
+  };
+  store.prefs.presets = [p, ...(store.prefs.presets || [])].slice(0, 12);
+  store.savePrefs();
+  logActivity('accounts', '💾 Preset saved', name);
+  toast(`Preset <b>${esc(name)}</b> saved`, 'ok');
+  render();
+  return p;
+}
+
+async function loadPreset(p, { run = false } = {}) {
+  if (!p || !store.vault) return;
+  if (p.placeId) {
+    state.placeDraft = String(p.placeId);
+    try {
+      const pl = await api.getPlace(p.placeId);
+      state.currentPlace = pl;
+      store.prefs.lastPlace = pl;
+      store.savePrefs();
+    } catch {
+      state.currentPlace = { placeId: String(p.placeId), name: `Place ${p.placeId}` };
+    }
+    state.servers = { rows: [], cursor: null, stack: [], loading: false, order: state.servers.order, placeId: null };
+  }
+  state.jobDraft = p.jobId || '';
+  state.shuffle = !!p.shuffle;
+  if (p.delaySecs) {
+    store.vault.settings.launchDelay = p.delaySecs;
+    store.saveSoon();
+  }
+  state.selection = new Set((p.accountIds || []).filter((id) => store.getAccount(id)));
+  state.target =
+    p.target === 'selection' && state.selection.size
+      ? 'selection'
+      : p.target && p.target.startsWith('group:')
+        ? p.target
+        : 'all';
+  p.lastUsedAt = Date.now();
+  store.savePrefs();
+  location.hash = '#/launch';
+  render();
+  toast(`Preset <b>${esc(p.name)}</b> loaded${run ? ' — launching…' : ''}`, 'ok');
+  if (run) runLaunchQueue();
+}
+
+function openPresetSaveModal() {
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <p class="muted" style="margin-top:0">Saves the current Launch setup — game, Job ID, shuffle, delay and target accounts — for one-click restore (or auto-offer after unlock).</p>
+    <label class="field"><span>Preset name</span>
+      <input type="text" id="preset-modal-name" placeholder="e.g. Daily grind" autocomplete="off" />
+    </label>
+    <div class="muted" style="font-size:12.5px">
+      Game: <b>${esc(state.currentPlace?.name || (state.placeDraft ? `Place ${esc(state.placeDraft)}` : 'none loaded'))}</b>
+      · targets: <b>${state.target === 'selection' ? `${state.selection.size} selected` : esc(state.target)}</b>
+      · delay: <b>${store.vault.settings.launchDelay}s</b>
+    </div>`;
+  openModal({
+    title: 'Save preset',
+    body,
+    actions: [
+      { label: 'Cancel' },
+      {
+        label: 'Save',
+        primary: true,
+        onClick: (close) => {
+          const name = body.querySelector('#preset-modal-name').value.trim();
+          if (!name) {
+            toast('Name the preset first', 'warn');
+            return false;
+          }
+          capturePreset(name);
+          close();
+        },
+      },
+    ],
+  });
+}
+
+/** Bulk "Details" — age / Robux / Premium / status for the whole selection. */
+function bulkDetailsModal(ids) {
+  const rows = ids.map((i) => store.getAccount(i)).filter(Boolean);
+  if (!rows.length) return;
+  const body = document.createElement('div');
+  const paint = () => {
+    body.innerHTML = `
+      <div class="muted" style="margin-top:0;font-size:12.5px">
+        ${rows.length} selected — cached details. <b>Refresh details</b> re-checks Roblox for live status, age, Robux and Premium.
+      </div>
+      <div style="overflow:auto;max-height:330px">
+        <table class="srv-table">
+          <thead><tr><th>Account</th><th>Group</th><th>Status</th><th>Age</th><th>Robux</th><th>Premium</th><th>Last used</th></tr></thead>
+          <tbody>${rows
+            .map((a) => {
+              const st = statusInfo(a);
+              return `<tr>
+                <td><b>${esc(a.username || '—')}</b>${a.alias ? `<br/><span class="muted">${esc(a.alias)}</span>` : ''}</td>
+                <td>${esc(a.group || '—')}</td>
+                <td>${esc(st.text)}</td>
+                <td>${a.profileCreated ? esc(ageStr(a.profileCreated)) : '—'}</td>
+                <td>${a.robux != null ? '💰 ' + fmtNum(a.robux) : '—'}</td>
+                <td>${a.premium ? '⭐ Yes' : '—'}</td>
+                <td>${a.lastUsedAt ? esc(fmtRel(a.lastUsedAt)) : '—'}</td>
+              </tr>`;
+            })
+            .join('')}</tbody>
+        </table>
+      </div>`;
+  };
+  paint();
+  openModal({
+    title: `Details — ${rows.length} selected`,
+    body,
+    wide: true,
+    actions: [
+      {
+        label: 'Refresh details',
+        primary: true,
+        stayOpen: true,
+        onClick: async () => {
+          await refreshStatus(ids);
+          paint();
+        },
+      },
+      { label: 'Close' },
+    ],
+  });
 }
 
 /* ================================================================

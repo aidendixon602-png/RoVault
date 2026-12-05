@@ -5,7 +5,7 @@
  *   index.html is always fresh (a cached token would 401 after restart).
  * - /api/* is NEVER cached (it carries cookies/tickets).
  */
-const CACHE = 'rovault-v1.2.0';
+const CACHE = 'rovault-v1.3.0';
 
 const SHELL = [
   '/',

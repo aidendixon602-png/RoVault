@@ -42,6 +42,8 @@ export const prefs = {
   webhook: { enabled: true, url: '', cats: { security: true, accounts: true, sensitive: true } },
   activity: [], // in-app security event log (titles only, no secrets)
   autoRefreshAt: 0, // last cookie auto-refresh run
+  presets: [], // launch workspaces: { id, name, placeId, jobId, shuffle, delaySecs, target, accountIds }
+  offerPresetOnUnlock: false, // offer the most-used preset after unlock
 };
 
 export function loadPrefs() {
@@ -54,6 +56,8 @@ export function loadPrefs() {
   prefs.webhook.cats = { security: true, accounts: true, sensitive: true, ...(prefs.webhook.cats || {}) };
   prefs.activity = Array.isArray(prefs.activity) ? prefs.activity : [];
   prefs.autoRefreshAt = prefs.autoRefreshAt || 0;
+  prefs.presets = Array.isArray(prefs.presets) ? prefs.presets : [];
+  prefs.offerPresetOnUnlock = !!prefs.offerPresetOnUnlock;
 }
 export function savePrefs() {
   try {
@@ -146,6 +150,59 @@ export async function persist() {
   if (!vault || !session) return;
   const blob = await reencrypt(vault, session.key, session.salt, session.iterations);
   store().setItem(VAULT_KEY, JSON.stringify(blob));
+  maybeAutoBackup();
+}
+
+/* ---------- auto-backups (v1.3.0) ---------------------------------------
+ * Rotating encrypted snapshots of the vault file itself, taken at most
+ * every 30 min while you work. Same format as manual exports, so restore
+ * asks for the master password that was active when the snapshot was made. */
+const AUTO_KEY = 'rovault_autobackup_v1';
+const AUTO_KEEP = 3;
+const AUTO_EVERY = 30 * 60 * 1000;
+
+function readAutoSlots() {
+  try {
+    const raw = store().getItem(AUTO_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export function autoBackupInfo() {
+  const slots = readAutoSlots();
+  return { count: slots.length, lastAt: slots[0]?.ts || 0 };
+}
+
+export function listAutoBackups() {
+  return readAutoSlots();
+}
+
+export function clearAutoBackups() {
+  try {
+    store().removeItem(AUTO_KEY);
+  } catch { /* ignore */ }
+}
+
+function maybeAutoBackup() {
+  if (!vault || !session) return;
+  const raw = store().getItem(VAULT_KEY);
+  if (!raw) return;
+  try {
+    const slots = readAutoSlots();
+    const now = Date.now();
+    if (slots.length && now - (slots[0].ts || 0) < AUTO_EVERY) return;
+    slots.unshift({ ts: now, blob: raw });
+    while (slots.length > AUTO_KEEP) slots.pop();
+    store().setItem(AUTO_KEY, JSON.stringify(slots));
+  } catch {
+    /* quota pressure — keep a single newest snapshot instead */
+    try {
+      store().setItem(AUTO_KEY, JSON.stringify([{ ts: Date.now(), blob: raw }]));
+    } catch { /* give up silently; manual export still works */ }
+  }
 }
 
 /** Debounced save — coalesces rapid changes. */
@@ -164,6 +221,7 @@ export async function changePassword(oldPass, newPass) {
   store().setItem(VAULT_KEY, JSON.stringify(nb));
   const { key, salt, iterations } = await decryptVault(nb, newPass);
   session = { key, salt, iterations };
+  maybeAutoBackup();
 }
 
 export async function exportVaultBlob() {
@@ -200,6 +258,7 @@ export async function importVault(text, password, { merge = false } = {}) {
   session = { key, salt, iterations };
   prefs.hasVault = true;
   savePrefs();
+  maybeAutoBackup();
   return { merged: false };
 }
 
@@ -207,6 +266,7 @@ export function wipeEverything() {
   try {
     store().removeItem(VAULT_KEY);
     store().removeItem(PREFS_KEY);
+    store().removeItem(AUTO_KEY);
   } catch { /* ignore */ }
   vault = null;
   session = null;
