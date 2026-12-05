@@ -3,6 +3,34 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] — 2026-12-05
+
+### Added
+- **Import wizard** — drop or pick a file; auto-detects RAM/MultiHub-style
+  **JSON exports** (fields matched case-insensitively), **CSV** with a header
+  row, **`user:pass`** lists (splits at the first colon — passwords may
+  contain colons), and **cookie lists** (modern `_|WARNING:…|_` prefix or
+  `.ROBLOSECURITY=`). Full preview before importing, duplicate skip
+  (username + cookie), optional **sequential cookie validation** (~0.5 s
+  each) that fills usernames/avatars and flags expired cookies. Encrypted
+  RoVault vault files are detected and routed to the existing merge/replace
+  import. Reached from Settings, the empty-state card, or the new **File**
+  tab in Add account.
+- **Command palette** — `Ctrl+K` or the new ⌘ top-bar button (replaces the
+  old “focus search” shortcut; search hint updated). Search navigation,
+  actions (add, import, refresh, lock, theme, export, webhook test), every
+  **account** (jumps it into the Launch target), favorite/recent **games**
+  (jumps + resolves the place), and **groups** — arrow keys + Enter +
+  Escape, fully keyboard-driven.
+- **PWA** — `manifest.webmanifest` (standalone, brand color, generated PNG
+  icons) + service worker: **network-first navigation** keeps the per-boot
+  `RAM_TOKEN` fresh, statics cached for an offline shell, `/api/*` never
+  cached.
+
+### Changed
+- Settings → Backup & restore now distinguishes *Import backup* (encrypted
+  vault) from *Import accounts from file* (wizard).
+
 ## [1.1.0] — 2026-12-05
 
 ### Added
@@ -83,6 +111,7 @@ Initial release — the full web edition feature set.
   `npm test` (25-check happy-dom smoke test incl. encryption round-trip),
   GitHub Actions CI.
 
+[1.2.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.2.0
 [1.1.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.1.0
 [1.0.1]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.1
 [1.0.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.0

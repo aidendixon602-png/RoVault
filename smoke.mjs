@@ -101,6 +101,12 @@ ok(document.body.innerHTML.includes('Cookie auto-refresh'), 'cookie auto-refresh
 ok(document.body.innerHTML.includes('Clipboard auto-clear'), 'clipboard auto-clear setting');
 ok(document.body.innerHTML.includes('Activity log'), 'activity log panel');
 ok(document.querySelector('[data-set="autoRefreshMins"]') !== null, 'auto-refresh interval select exists');
+ok(document.body.innerHTML.includes('Import accounts from file'), 'import wizard entry in settings');
+document.querySelector('[data-act="import-wizard"]')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(90);
+ok(!!document.querySelector('#wiz-drop'), 'import wizard opens with drop zone');
+document.querySelector('.modal-x')?.dispatchEvent(new window.Event('click', { bubbles: true }));
+await sleep(60);
 
 /* v1.1.0: manual sort option + draggable cards */
 window.location.hash = '#/accounts';
@@ -108,6 +114,28 @@ window.dispatchEvent(new window.Event('hashchange'));
 await sleep(80);
 const sortSel = document.querySelector('[data-act="set-sort"]');
 ok(!!sortSel && sortSel.innerHTML.includes('Manual order'), 'manual sort option in sort select');
+
+/* v1.2.0: PWA manifest */
+ok(!!document.querySelector('link[rel="manifest"]'), 'PWA manifest linked');
+
+/* v1.2.0: command palette */
+document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+await sleep(80);
+ok(!!document.querySelector('#pal-input'), 'command palette opens on Ctrl+K');
+const palInput = document.querySelector('#pal-input');
+if (palInput) {
+  palInput.value = 'help';
+  palInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await sleep(50);
+  ok(document.querySelector('#pal-results')?.innerHTML.includes('Help'), 'palette filters commands');
+  palInput.value = '';
+  palInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await sleep(50);
+  ok(document.querySelectorAll('.pal-item').length >= 10, 'palette lists default commands when empty');
+}
+document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await sleep(80);
+ok(!document.querySelector('#pal-input'), 'palette closes on Escape');
 
 /* back to accounts view so the post-unlock card assertions run there */
 window.location.hash = '#/accounts';
@@ -125,6 +153,7 @@ $('#add-account-btn').dispatchEvent(new window.Event('click', { bubbles: true })
 await sleep(80);
 ok(!!$('.modal'), 'add account modal opens');
 ok(document.body.innerHTML.includes('user:pass'), 'bulk tab present');
+ok(!!document.querySelector('[data-tab="file"]'), 'file import tab present');
 $('.modal-x')?.dispatchEvent(new window.Event('click', { bubbles: true }));
 await sleep(50);
 ok(!$('.modal'), 'modal closes');

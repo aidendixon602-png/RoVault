@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>RoVault — Roblox Account Manager</title>
   <link rel="stylesheet" href="styles.css" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='6' width='20' height='20' rx='3' transform='rotate(16 16 16)' fill='%234f8cff'/%3E%3Crect x='12' y='12' width='8' height='8' rx='1.5' transform='rotate(16 16 16)' fill='%230b0e14'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="description" content="RoVault — encrypted local Roblox account manager: vault, multi-account launching, server browser, security alerts." />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="icon" href="icons/icon-192.png" type="image/png" />
   <script>window.RAM_TOKEN = "__RAM_TOKEN__";</script>
 </head>
 <body>
@@ -90,8 +94,9 @@
       <header class="topbar">
         <div class="page-title" id="page-title">Accounts</div>
         <div class="progress-pill hidden" id="progress-pill"></div>
-        <input id="global-search" class="search-input hidden" type="search" placeholder="Search username, alias, notes, group…" />
+        <input id="global-search" class="search-input hidden" type="search" placeholder="Search accounts…  ·  Ctrl+K for command palette" />
         <div class="topbar-actions">
+          <button class="icon-btn" id="palette-btn" title="Command palette (Ctrl+K)">⌘</button>
           <button class="icon-btn" id="theme-toggle" title="Toggle theme">🌙</button>
           <button class="btn primary" id="add-account-btn">＋ Add account</button>
         </div>

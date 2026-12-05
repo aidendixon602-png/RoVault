@@ -245,10 +245,13 @@ function bindShell() {
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && store.vault) {
       e.preventDefault();
-      $('#global-search').focus();
-      $('#global-search').select();
+      openPalette();
     }
     if (e.key === 'Escape') hideContextMenu();
+  });
+
+  $('#palette-btn').addEventListener('click', () => {
+    if (store.vault) openPalette();
   });
 
   /* auto-lock activity */
@@ -535,6 +538,10 @@ function renderAccounts(root) {
             <div class="ic">📋</div><h4>Bulk import</h4>
             <p>One <code>user:password</code> per line</p>
           </div>
+          <div class="way-card" data-act="import-wizard" style="cursor:pointer">
+            <div class="ic">📂</div><h4>Import a file</h4>
+            <p>RAM/MultiHub JSON, CSV, <code>user:pass</code> or cookie lists</p>
+          </div>
         </div>
         <button class="btn ghost" data-act="load-demo">Explore with demo accounts →</button>
       </div>`;
@@ -627,6 +634,7 @@ function openAddModal(startTab = 'cookie') {
       <button class="tab ${startTab === 'cookie' ? 'active' : ''}" data-tab="cookie">🍪 Cookie</button>
       <button class="tab ${startTab === 'username' ? 'active' : ''}" data-tab="username">🔎 Username</button>
       <button class="tab ${startTab === 'bulk' ? 'active' : ''}" data-tab="bulk">📋 user:pass</button>
+      <button class="tab ${startTab === 'file' ? 'active' : ''}" data-tab="file">📂 File</button>
     </div>
 
     <div data-pane="cookie" class="${startTab === 'cookie' ? '' : 'hidden'}">
@@ -656,6 +664,14 @@ function openAddModal(startTab = 'cookie') {
         <textarea id="f-bulk" rows="5" placeholder="user1:pass1&#10;user2:pass2"></textarea>
       </label>
       <label class="field"><span>Group</span>${groupSelectHTML('', 'f-bulk-group')}</label>
+    </div>
+
+    <div data-pane="file" class="${startTab === 'file' ? '' : 'hidden'}">
+      <p class="muted" style="margin-top:0">Import from a file — RAM/MultiHub-style JSON exports, CSV with headers, <code>user:pass</code> lists, or raw cookie lists. The wizard previews everything before importing.</p>
+      <div class="way-card" style="width:100%;cursor:pointer" data-act="wizard-from-add">
+        <div class="ic">📂</div><h4>Choose a file…</h4>
+        <p>Opens the import wizard with preview + optional cookie validation</p>
+      </div>
     </div>`;
 
   body.addEventListener('click', (e) => {
@@ -1668,8 +1684,12 @@ function renderSettings(root) {
           <div class="s-ctl"><button class="btn sm" data-act="export-enc">Export</button></div>
         </div>
         <div class="setting-row">
-          <div><div class="s-label">Import backup</div><div class="s-desc">Restore from a file (merge or replace).</div></div>
+          <div><div class="s-label">Import backup</div><div class="s-desc">Restore an encrypted RoVault vault file (merge or replace).</div></div>
           <div class="s-ctl"><button class="btn sm" data-act="import-vault">Import…</button></div>
+        </div>
+        <div class="setting-row">
+          <div><div class="s-label">Import accounts from file</div><div class="s-desc">Wizard for RAM/MultiHub JSON, CSV, <code>user:pass</code> lists and cookie lists — preview first, validate cookies after.</div></div>
+          <div class="s-ctl"><button class="btn sm" data-act="import-wizard">Wizard…</button></div>
         </div>
         <div class="setting-row">
           <div><div class="s-label">Export decrypted JSON ⚠</div><div class="s-desc">Readable plaintext — cookies included. Only for migrating off this machine, then delete it.</div></div>
@@ -1886,6 +1906,9 @@ function renderHelp(root) {
       <tr><td>Account badges: 💰 Robux, ⭐ Premium, account age (refresh with status)</td><td>Accounts → 🔄 Refresh status</td></tr>
       <tr><td>Clipboard auto-clear for cookies/passwords/launch links</td><td>Settings → Automation</td></tr>
       <tr><td>In-app activity log (mirrors Discord alerts)</td><td>Settings → Activity log</td></tr>
+      <tr><td>Import wizard — RAM/MultiHub JSON, CSV, user:pass, cookie lists</td><td>Accounts → Add → File · or Settings</td></tr>
+      <tr><td>Command palette — jump anywhere, run any action</td><td><code>Ctrl+K</code> or the ⌘ button</td></tr>
+      <tr><td>Installable app + offline shell (PWA)</td><td>Browser install prompt / manifest</td></tr>
       <tr><td>Local HTTP API</td><td>This server — see README</td></tr>
     </table>
 
@@ -1975,6 +1998,11 @@ function bindViewEvents() {
       case 'add-cookie': openAddModal('cookie'); break;
       case 'add-username': openAddModal('username'); break;
       case 'add-bulk': openAddModal('bulk'); break;
+      case 'import-wizard': openImportWizard(); break;
+      case 'wizard-from-add':
+        el.closest('.modal-overlay')?.remove();
+        openImportWizard();
+        break;
       case 'load-demo': {
         const ok = await confirmDialog({
           title: 'Load demo accounts?',
@@ -2387,6 +2415,450 @@ function bindViewEvents() {
 }
 
 /* ================================================================
+   Command palette (v1.2.0)
+   ================================================================ */
+function paletteItems(query) {
+  const q = query.trim().toLowerCase();
+  const items = [];
+  const add = (icon, label, hint, run) =>
+    items.push({ icon, label, hint, run, hay: `${label} ${hint || ''}`.toLowerCase() });
+
+  add('👥', 'Go to Accounts', 'navigation', () => { location.hash = '#/accounts'; });
+  add('🚀', 'Go to Launch', 'navigation', () => { location.hash = '#/launch'; });
+  add('📡', 'Go to Servers', 'navigation', () => { location.hash = '#/servers'; });
+  add('⚙️', 'Go to Settings', 'navigation', () => { location.hash = '#/settings'; });
+  add('❓', 'Go to Help', 'navigation', () => { location.hash = '#/help'; });
+  add('＋', 'Add account', 'action', () => openAddModal());
+  add('📂', 'Import accounts from file…', 'action', () => openImportWizard());
+  add('🔄', 'Refresh account status', 'action', () =>
+    refreshStatus(filteredAccounts().map((a) => a.id)));
+  add('🔒', 'Lock vault', 'action', () => doLock());
+  add('🌙', 'Toggle theme', 'action', () =>
+    applyTheme(store.prefs.theme === 'dark' ? 'light' : 'dark'));
+  add('💾', 'Export encrypted backup', 'action', async () => {
+    const fname = `rovault-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    download(fname, await store.exportVaultBlob());
+    notify('sensitive', '💾 Encrypted backup exported', fname, COLORS.info);
+    toast('Encrypted backup downloaded', 'ok');
+  });
+  add('🔔', 'Send Discord test alert', 'action', async () => {
+    const url = store.prefs.webhook?.url;
+    if (!url) { toast('No webhook URL saved — set one in Settings', 'warn'); return; }
+    try {
+      await api.notifyDiscord(url, {
+        title: '✅ RoVault test alert (from command palette)',
+        color: COLORS.ok,
+        timestamp: new Date().toISOString(),
+        footer: { text: 'RoVault · test' },
+      });
+      toast('Test alert sent ✓', 'ok');
+    } catch (ex) { toast(ex.message, 'err'); }
+  });
+
+  // accounts → use in Launch
+  for (const a of store.vault.accounts) {
+    add('👤', `Use ${a.username || 'account'} in Launch`, `account${a.group ? ' · ' + a.group : ''}`, () => {
+      state.selection.clear();
+      state.selection.add(a.id);
+      state.target = 'selection';
+      location.hash = '#/launch';
+      toast(`Launch target: <b>${esc(a.username)}</b>`, 'ok', 2200);
+    });
+  }
+  // games
+  for (const r of [...store.vault.favorites, ...store.vault.recents]) {
+    add('🎮', `Play ${r.name}`, `place ${r.placeId}`, () => {
+      location.hash = '#/launch';
+      resolvePlace(r.placeId);
+    });
+  }
+  // groups
+  for (const g of store.vault.groups) {
+    add('📁', `Filter group: ${g.name}`, 'navigation', () => {
+      state.groupFilter = g.name;
+      state.selection.clear();
+      location.hash = '#/accounts';
+      render();
+    });
+  }
+
+  if (!q) return items.slice(0, 12);
+  const starts = [];
+  const includes = [];
+  for (const it of items) {
+    if (it.label.toLowerCase().startsWith(q)) starts.push(it);
+    else if (it.hay.includes(q)) includes.push(it);
+  }
+  return [...starts, ...includes].slice(0, 20);
+}
+
+function openPalette() {
+  if (!store.vault || document.querySelector('#pal-input')) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal wide" style="width:min(580px,100%);margin-top:11vh;align-self:flex-start">
+      <div class="modal-head">
+        <h2>⌘ Command palette</h2>
+        <button class="modal-x" data-pal-close>✕</button>
+      </div>
+      <div class="modal-body" style="padding-top:10px">
+        <input type="text" id="pal-input" placeholder="Type a command, account, game or group…" autocomplete="off" spellcheck="false" style="font-size:15px" />
+        <div id="pal-results" style="margin-top:10px;max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:3px"></div>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+
+  const input = overlay.querySelector('#pal-input');
+  const results = overlay.querySelector('#pal-results');
+  let list = [];
+  let sel = 0;
+
+  function close() {
+    overlay.remove();
+    document.removeEventListener('keydown', onKey, true);
+  }
+  function renderResults() {
+    list = paletteItems(input.value);
+    sel = Math.min(sel, Math.max(0, list.length - 1));
+    results.innerHTML = list.length
+      ? list
+          .map(
+            (it, i) =>
+              `<button class="ctx-item pal-item ${i === sel ? 'sel' : ''}" data-pal-i="${i}">
+                <span>${it.icon}</span><span>${esc(it.label)}</span>
+                ${it.hint ? `<span class="pal-hint">${esc(it.hint)}</span>` : ''}
+              </button>`
+          )
+          .join('')
+      : '<div class="empty-note">No matches — try “launch”, “lock”, a username or a game.</div>';
+  }
+  function run(i) {
+    const it = list[i];
+    if (!it) return;
+    close();
+    it.run();
+  }
+  function onKey(e) {
+    if (!overlay.isConnected) return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (e.target !== input) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      sel = Math.min(sel + 1, list.length - 1);
+      renderResults();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      sel = Math.max(sel - 1, 0);
+      renderResults();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      run(sel);
+    }
+  }
+  input.addEventListener('input', () => {
+    sel = 0;
+    renderResults();
+  });
+  results.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pal-i]');
+    if (b) run(Number(b.dataset.palI));
+  });
+  overlay.addEventListener('mousedown', (e) => {
+    if (e.target === overlay) close();
+  });
+  overlay.querySelector('[data-pal-close]').addEventListener('click', close);
+  document.addEventListener('keydown', onKey, true);
+
+  renderResults();
+  input.focus();
+}
+
+/* ================================================================
+   Import wizard (v1.2.0)
+   ================================================================ */
+function mapJsonRow(r) {
+  if (!r || typeof r !== 'object') return {};
+  const pick = (keys) => {
+    for (const want of keys) {
+      for (const k of Object.keys(r)) {
+        if (k.toLowerCase() === want) {
+          const v = r[k];
+          if (v != null && String(v).trim() !== '') return String(v).trim();
+        }
+      }
+    }
+    return '';
+  };
+  return {
+    username: pick(['username', 'user', 'login', 'account', 'robloxuser', 'name']),
+    password: pick(['password', 'pass', 'pwd', 'passw']),
+    cookie: pick(['cookie', 'robloxsecurity', 'roblosecurity', 'security', 'session', 'token']),
+    alias: pick(['alias', 'nickname', 'nick']),
+    group: pick(['group', 'folder', 'category']),
+    notes: pick(['notes', 'note', 'comment', 'comments']),
+  };
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; } else q = false;
+      } else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/** Auto-detect what kind of account file we were handed. */
+function parseImportFile(text, filename) {
+  const t = String(text || '').replace(/^\uFEFF/, '').trim();
+  if (!t) return { error: 'File is empty' };
+
+  // JSON: encrypted vault / account array / object with accounts
+  try {
+    const j = JSON.parse(t);
+    if (j && j.format === 'ram-vault') return { vault: true };
+    const arr = Array.isArray(j) ? j : Array.isArray(j?.accounts) ? j.accounts : null;
+    if (arr) {
+      const rows = arr.map(mapJsonRow).filter((r) => r.username || r.cookie || r.password);
+      if (rows.length) return { type: 'JSON export', rows };
+      return { error: 'JSON found, but no recognizable account fields (looked for username / password / cookie / alias / group / notes).' };
+    }
+    if (j && typeof j === 'object') return { error: 'Unrecognized JSON structure — for RoVault vault files use Settings → Import backup instead.' };
+  } catch { /* not JSON — fall through to text formats */ }
+
+  const lines = t
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'));
+  if (!lines.length) return { error: 'No content found in file.' };
+
+  // Cookie list (modern warning prefix or explicit .ROBLOSECURITY=)
+  const cookieLines = lines.filter(
+    (l) => l.includes('_|WARNING:-DO-NOT-SHARE-THIS.|_') || l.startsWith('.ROBLOSECURITY=')
+  );
+  if (cookieLines.length && cookieLines.length >= Math.ceil(lines.length * 0.6)) {
+    return {
+      type: 'Cookie list',
+      rows: cookieLines.map((c) => ({
+        cookie: c.startsWith('.ROBLOSECURITY=') ? c.slice('.ROBLOSECURITY='.length) : c,
+      })),
+    };
+  }
+
+  // CSV with a header row
+  const first = lines[0].toLowerCase();
+  if (lines.length > 1 && first.includes(',') && /user|name/.test(first) && /(pass|cookie)/.test(first)) {
+    const headers = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+    const rows = lines
+      .slice(1)
+      .map((l) => {
+        const cells = parseCsvLine(l);
+        const o = {};
+        headers.forEach((h, i) => { o[h] = (cells[i] ?? '').trim(); });
+        return mapJsonRow(o);
+      })
+      .filter((r) => r.username || r.password || r.cookie);
+    if (rows.length) return { type: 'CSV', rows };
+  }
+
+  // user:pass lines (password may contain colons — split at first)
+  const pairs = [];
+  for (const l of lines) {
+    const i = l.indexOf(':');
+    if (i > 0 && !l.startsWith('http') && !l.includes('_|WARNING')) {
+      pairs.push({ username: l.slice(0, i).trim(), password: l.slice(i + 1) });
+    }
+  }
+  if (pairs.length && pairs.length >= Math.ceil(lines.length * 0.8)) {
+    return { type: 'user:pass list', rows: pairs };
+  }
+
+  return {
+    error:
+      'Unrecognized file. Supported: RoVault/RAM-style JSON exports, CSV with username/password/cookie headers, user:pass lines, and cookie lists.',
+  };
+}
+
+function openImportWizard() {
+  if (!store.vault) return;
+  const wiz = { rows: [], type: '', filename: '' };
+
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <div class="way-card" id="wiz-drop" style="width:100%;cursor:pointer;padding:26px;margin-bottom:14px">
+      <div class="ic">📂</div>
+      <h4>Drop a file here or click to choose</h4>
+      <p>JSON exports · CSV · <code>user:pass</code> lists · cookie lists</p>
+    </div>
+    <input type="file" id="wiz-file" class="hidden-input" accept=".json,.csv,.txt,.dat,text/plain,application/json" />
+    <label class="field"><span>Group for imported accounts</span>${groupSelectHTML('', 'wiz-group')}</label>
+    <label class="check" id="wiz-validate-row">
+      <input type="checkbox" id="wiz-validate" checked />
+      Validate cookies after import (fills usernames/avatars and flags expired ones — ~0.5 s each)
+    </label>
+    <div id="wiz-preview" class="mt"></div>`;
+
+  const m = openModal({
+    title: 'Import accounts from file',
+    body,
+    wide: true,
+    actions: [
+      { label: 'Cancel' },
+      {
+        label: 'Import',
+        primary: true,
+        onClick: async (close) => {
+          if (!wiz.rows.length) {
+            toast('Choose a file first', 'warn');
+            return false;
+          }
+          await runImport(wiz, body);
+          close();
+        },
+      },
+    ],
+  });
+
+  const fileInput = body.querySelector('#wiz-file');
+  const drop = body.querySelector('#wiz-drop');
+  drop.addEventListener('click', () => fileInput.click());
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.style.borderColor = 'var(--accent)'; });
+  drop.addEventListener('dragleave', () => { drop.style.borderColor = ''; });
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.style.borderColor = '';
+    const f = e.dataTransfer.files?.[0];
+    if (f) handleFile(f);
+  });
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files?.[0];
+    if (f) handleFile(f);
+  });
+
+  async function handleFile(file) {
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      toast('Could not read file', 'err');
+      return;
+    }
+    const res = parseImportFile(text, file.name);
+    if (res.vault) {
+      m.close();
+      importFlow(text);
+      return;
+    }
+    if (res.error) {
+      body.querySelector('#wiz-preview').innerHTML = `<div class="form-error">${esc(res.error)}</div>`;
+      wiz.rows = [];
+      return;
+    }
+    wiz.rows = res.rows;
+    wiz.type = res.type;
+    wiz.filename = file.name;
+    const hasCookies = res.rows.some((r) => r.cookie);
+    body.querySelector('#wiz-validate-row').style.display = hasCookies ? '' : 'none';
+    const sample = res.rows
+      .slice(0, 6)
+      .map((r) => {
+        const name = r.username || (r.cookie ? '(cookie — username filled on validate)' : '(no name)');
+        const bits = [];
+        if (r.password) bits.push('password ✓');
+        if (r.cookie) bits.push('cookie ✓');
+        if (r.alias) bits.push(`alias: ${esc(r.alias)}`);
+        if (r.group) bits.push(`group: ${esc(r.group)}`);
+        return `<div class="queue-line"><span class="who">${esc(name)}</span><span class="muted">${bits.join(' · ')}</span></div>`;
+      })
+      .join('');
+    body.querySelector('#wiz-preview').innerHTML = `
+      <div class="callout info">Detected <b>${esc(res.type)}</b> — <b>${res.rows.length}</b> account(s) from <code>${esc(file.name)}</code>${
+        res.rows.length > 6 ? ` (showing first 6 of ${res.rows.length})` : ''
+      }</div>
+      <div class="queue-log" style="max-height:150px">${sample}</div>`;
+  }
+}
+
+async function runImport(wiz, body) {
+  const v = store.vault;
+  const group = pickGroup(body.querySelector('#wiz-group')) || '';
+  const validate = !!body.querySelector('#wiz-validate')?.checked && wiz.rows.some((r) => r.cookie);
+  const seenUsers = new Set(v.accounts.map((a) => (a.username || '').toLowerCase()).filter(Boolean));
+  const seenCookies = new Set(v.accounts.map((a) => a.cookie).filter(Boolean));
+
+  let added = 0;
+  let skipped = 0;
+  const fresh = [];
+  for (const r of wiz.rows) {
+    const u = (r.username || '').toLowerCase();
+    if ((u && seenUsers.has(u)) || (r.cookie && seenCookies.has(r.cookie))) {
+      skipped++;
+      continue;
+    }
+    const acc = store.addAccount({
+      username: r.username || '',
+      password: r.password || '',
+      cookie: r.cookie || '',
+      alias: r.alias || '',
+      group: group || r.group || '',
+      notes: r.notes || '',
+    });
+    if (u) seenUsers.add(u);
+    if (r.cookie) seenCookies.add(r.cookie);
+    fresh.push(acc);
+    added++;
+  }
+
+  if (validate) {
+    const withCookie = fresh.filter((a) => a.cookie);
+    for (let i = 0; i < withCookie.length; i++) {
+      const acc = withCookie[i];
+      showProgress(`Validating ${i + 1}/${withCookie.length}`);
+      try {
+        const u = await api.authenticate(acc.cookie);
+        acc.username = u.name;
+        acc.userId = u.id;
+        acc.displayName = u.displayName;
+        if (u.avatarUrl) acc.avatar = u.avatarUrl;
+        if (u.created) acc.profileCreated = u.created;
+        acc.cookieStatus = 'valid';
+        acc.lastCheckedAt = Date.now();
+      } catch {
+        acc.cookieStatus = 'expired';
+        acc.lastCheckedAt = Date.now();
+      }
+      if (i < withCookie.length - 1) await sleep(450);
+    }
+    hideProgress();
+  }
+
+  store.saveSoon();
+  render();
+  notify('accounts', 'File import', `📂 ${added} added from \`${wiz.filename}\`${skipped ? `, ${skipped} skipped` : ''}`, COLORS.info);
+  toast(
+    `Imported ${added} account${added === 1 ? '' : 's'}${skipped ? `, skipped ${skipped} duplicate${skipped > 1 ? 's' : ''}` : ''}${
+      validate ? ' — cookies validated' : ''
+    }`,
+    'ok',
+    4500
+  );
+}
+
+/* ================================================================
    Init
    ================================================================ */
 function init() {
@@ -2400,6 +2872,11 @@ function init() {
   bindViewEvents();
 
   window.addEventListener('hashchange', route);
+
+  // PWA: register the offline shell (http/https only)
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* previews may block SW */ });
+  }
 
   if (!store.hasVault()) showLock('create');
   else showLock('unlock');

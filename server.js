@@ -24,7 +24,7 @@ const PORT = Number(process.env.PORT || 3000);
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const ROBLOX_ORIGIN = 'https://www.roblox.com';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 /* Discord webhook relay — only genuine discord.com webhook URLs may pass,
  * so this endpoint can never be used as an open SSRF proxy. */
@@ -42,6 +42,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.md': 'text/markdown; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
 };
 

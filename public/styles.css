@@ -429,6 +429,11 @@ label.check input { width: auto; margin-top: 2px; accent-color: var(--accent); }
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .drag-hint { color: var(--accent); }
+
+/* command palette (v1.2.0) */
+.pal-item { width: 100%; }
+.pal-item.sel { background: var(--accent-soft); color: var(--accent); }
+.pal-item .pal-hint { margin-left: auto; color: var(--muted-2); font-size: 11.5px; }
 .acct-top { display: flex; gap: 11px; align-items: center; margin-bottom: 10px; }
 .avatar {
   width: 48px;

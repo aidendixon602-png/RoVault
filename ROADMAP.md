@@ -29,13 +29,13 @@ alerted to your Discord channel via a hardened `/api/notify` relay.
 - ✅ **Richer account cards**: account age, 💰 Robux / ⭐ Premium badges
 - ✅ **Clipboard auto-clear** (sensitive copies, default 30 s)
 - ✅ **In-app activity log** (mirrors Discord alerts, last 60 events)
-- ⬜ **Importers**: RAM `AccountData` / decrypted `accounts.dat` (via RAMDecrypt),
-  MultiHub exports, plain `user:pass` CSV — one "Import from…" wizard
+- ✅ **Import wizard** — RAM/MultiHub JSON, CSV, `user:pass`, cookie lists with
+  preview + dedupe + optional cookie validation *(shipped v1.2.0)*
 - ⬜ Avatar/profile "refresh" button + batch avatar re-sync
-- ⬜ Command palette (Ctrl+K) extended beyond search: jump to accounts, games, actions
-- ⬜ PWA manifest — installable app icon, offline shell
+- ✅ **Command palette (Ctrl+K)** — jump to accounts, games, groups, actions *(shipped v1.2.0)*
+- ✅ **PWA** — installable app icon + offline shell, token-safe caching *(shipped v1.2.0)*
 
-### v1.2 — "Launch Lab"
+### v1.3 — "Launch Lab"
 - **Presets / workspaces** — save *accounts + game + delay + options* as a
   named preset, one-click restore, optional auto-run at startup (MultiHub parity)
 - **Follow-a-player** join (join wherever a friend is playing)
@@ -44,14 +44,14 @@ alerted to your Discord channel via a hardened `/api/notify` relay.
 - Saved shareable join-links vault with visible expiry countdown
 - Multi-select game queue ("server-hop circuit" across N places)
 
-### v1.3 — "Server Intelligence"
+### v1.4 — "Server Intelligence"
 - Auto-refresh + filters (min players, max ping, full/empty)
 - Region hints and ping sort; favorite servers; server history
 - "Join my friends' server" helper via presence data
 - Mass-join a chosen server with a whole group, one button (already partly
   there — add progress UI, retry, and per-account result tracking)
 
-### v1.4 — "Security Hardening"
+### v1.5 — "Security Hardening"
 - **Passkey / WebAuthn unlock** (or password + keyfile second factor)
 - Per-route auto-lock; lock on window blur (optional)
 - Tamper-evident vault log (what changed, when — never stores secrets)
@@ -59,7 +59,7 @@ alerted to your Discord channel via a hardened `/api/notify` relay.
   fully offline-friendly design)
 - Hardened CSP + subresource integrity once CDN use is eliminated
 
-### v1.5 — "Sync & Backup"
+### v1.6 — "Sync & Backup"
 - **User-owned cloud sync** — E2E-encrypted vault sync to *your* storage:
   Google Drive / Dropbox / WebDAV (bring your own OAuth app or app-password)
 - Scheduled encrypted backups with rotation (keep last N)

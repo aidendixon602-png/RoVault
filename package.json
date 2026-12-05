@@ -1,6 +1,6 @@
 {
   "name": "rovault",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "RoVault — encrypted local Roblox account manager with game launching, server browser and multi-account workflows. Inspired by Roblox Account Manager (ic3w0lf22) and Roblox MultiHub.",
   "type": "module",
   "license": "MIT",

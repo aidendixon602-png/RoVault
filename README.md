@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node ≥18](https://img.shields.io/badge/node-%E2%89%A518-brightgreen.svg)](https://nodejs.org)
 [![CI](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml/badge.svg)](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.1.0-brightgreen.svg)](https://github.com/aidendixon602-png/RoVault/releases)
+[![Release](https://img.shields.io/badge/release-v1.2.0-blue.svg)](https://github.com/aidendixon602-png/RoVault/releases)
 
 A full-featured, **local-first Roblox account manager** that runs in your browser.
 Inspired by [Roblox Account Manager](https://github.com/ic3w0lf22/Roblox-Account-Manager) (ic3w0lf22, archived) and
@@ -29,6 +29,7 @@ Cookies are sent only to Roblox itself, through the bundled local server.
 | **Settings** | Dark/light theme, card/list default, launch delay, confirm toggle, auto-lock, backups, demo-data cleanup, delete everything |
 | **Discord security alerts** | Webhook relay (`/api/notify`) posts vault unlocks, **failed unlock attempts**, exports, password changes, account add/delete and sensitive cookie/launch-link copies to your Discord — validated to `discord.com` only, throttled, secrets never included |
 | **v1.1 automation** | Cookie **auto-refresh** on an interval (30 min–24 h) with 🚨 newly-expired alerts · **drag-and-drop** manual card ordering · **💰 Robux / ⭐ Premium / account-age badges** via official economy + `validate-membership` APIs · **clipboard auto-clear** for sensitive copies (default 30 s) · in-app **activity log** |
+| **v1.2 workspace** | **Import wizard** — RAM/MultiHub JSON, CSV, `user:pass`, cookie lists with preview + dedupe + optional cookie validation · **Command palette** (`Ctrl+K`) — jump to accounts, games, groups, actions · **PWA** — installable app + token-safe offline shell |
 | **Local API** | The server exposes a small authenticated HTTP API (see below) |
 
 ## Run
@@ -62,14 +63,18 @@ RoVault/
 ├── check.mjs               # cross-platform syntax gate (npm run check)
 ├── smoke.mjs               # happy-dom end-to-end smoke test (npm test)
 ├── public/
-│   ├── index.html          # app shell + lock screen
-│   ├── styles.css          # dark/light themes, cards, tables, modals
+│   ├── index.html          # app shell + lock screen + PWA manifest link
+│   ├── styles.css          # dark/light themes, cards, tables, modals, palette
+│   ├── manifest.webmanifest# PWA manifest (standalone, brand icons)
+│   ├── sw.js               # service worker (token-safe offline shell)
+│   ├── icons/              # generated PNG app icons (192/512/maskable)
 │   └── js/
-│       ├── app.js          # views, modals, launch queue, wiring
+│       ├── app.js          # views, modals, launch queue, palette, import, wiring
 │       ├── store.js        # vault state + encrypted persistence
 │       ├── crypto.js       # AES-256-GCM / PBKDF2 (WebCrypto)
 │       ├── api.js          # client for the local server API
 │       └── ui.js           # toasts, modals, context menu, helpers
+├── tools/gen-icons.mjs     # regenerates public/icons from scratch
 ├── .github/workflows/ci.yml
 ├── ROADMAP.md              # future updates + big-impact epics
 ├── CHANGELOG.md
