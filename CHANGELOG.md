@@ -38,4 +38,4 @@ Initial release — the full web edition feature set.
   `npm test` (25-check happy-dom smoke test incl. encryption round-trip),
   GitHub Actions CI.
 
-[1.0.0]: https://github.com/OWNER/REPO/releases/tag/v1.0.0
+[1.0.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.0

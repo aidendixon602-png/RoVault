@@ -1,14 +1,17 @@
-# Roblox Account Manager — Web Edition
+# RoVault
+
+**Roblox Account Manager — Web Edition**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node ≥18](https://img.shields.io/badge/node-%E2%89%A518-brightgreen.svg)](https://nodejs.org)
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-orange.svg)](.github/workflows/ci.yml)
+[![CI](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml/badge.svg)](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/release-v1.0.0-brightgreen.svg)](https://github.com/aidendixon602-png/RoVault/releases)
 
 A full-featured, **local-first Roblox account manager** that runs in your browser.
 Inspired by [Roblox Account Manager](https://github.com/ic3w0lf22/Roblox-Account-Manager) (ic3w0lf22, archived) and
 [Roblox MultiHub](https://github.com/Roblox-MultiHub/Roblox-MultiHub). Not affiliated with Roblox Corporation.
 
-**Repo name:** `roblox-account-manager-web` · **Short name:** RAM Web · **License:** MIT
+**Repo:** [`aidendixon602-png/RoVault`](https://github.com/aidendixon602-png/RoVault) · **License:** MIT
 
 Your accounts are encrypted with **AES-256-GCM** (PBKDF2, 250 000 rounds) and stored only in this browser.
 Cookies are sent only to Roblox itself, through the bundled local server.
@@ -52,7 +55,7 @@ GitHub Actions runs `check` + `test` on every push and pull request
 ## Project structure
 
 ```
-roblox-account-manager-web/
+RoVault/
 ├── server.js               # node:http server: static files + Roblox API proxy
 ├── check.mjs               # cross-platform syntax gate (npm run check)
 ├── smoke.mjs               # happy-dom end-to-end smoke test (npm test)

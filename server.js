@@ -1,5 +1,5 @@
 /**
- * Roblox Account Manager — local server
+ * RoVault — Roblox Account Manager (Web Edition) — local server
  *
  * - Serves the web UI (public/)
  * - Proxies a small set of Roblox web APIs so the browser never hits
@@ -513,7 +513,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Roblox Account Manager v${VERSION}`);
+  console.log(`RoVault v${VERSION} — Roblox Account Manager (Web Edition)`);
   console.log(`  Local:   http://localhost:${PORT}`);
   console.log(`  Network: http://0.0.0.0:${PORT}`);
 });

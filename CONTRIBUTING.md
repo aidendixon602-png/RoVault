@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Roblox Account Manager — Web Edition!
+Thanks for helping improve **RoVault** (Roblox Account Manager — Web Edition)!
 
 ## Ground rules
 
@@ -17,8 +17,8 @@ Thanks for helping improve Roblox Account Manager — Web Edition!
 ## Dev setup
 
 ```bash
-git clone https://github.com/OWNER/REPO.git
-cd REPO
+git clone https://github.com/aidendixon602-png/RoVault.git
+cd RoVault
 npm ci            # dev deps only (happy-dom for tests)
 npm start         # http://localhost:3000
 ```

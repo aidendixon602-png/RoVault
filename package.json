@@ -1,13 +1,22 @@
 {
-  "name": "roblox-account-manager-web",
+  "name": "rovault",
   "version": "1.0.0",
-  "description": "Encrypted local Roblox account manager with game launching, server browser and multi-account workflows. Inspired by Roblox Account Manager (ic3w0lf22) and Roblox MultiHub.",
+  "description": "RoVault — encrypted local Roblox account manager with game launching, server browser and multi-account workflows. Inspired by Roblox Account Manager (ic3w0lf22) and Roblox MultiHub.",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/OWNER/REPO.git"
+    "url": "https://github.com/aidendixon602-png/RoVault.git"
   },
+  "homepage": "https://github.com/aidendixon602-png/RoVault#readme",
+  "keywords": [
+    "roblox",
+    "account-manager",
+    "alt-manager",
+    "vault",
+    "encrypted",
+    "multi-account"
+  ],
   "scripts": {
     "start": "node server.js",
     "check": "node check.mjs",

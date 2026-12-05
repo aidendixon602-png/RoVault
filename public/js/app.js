@@ -1530,7 +1530,7 @@ function renderSettings(root) {
       <div class="panel">
         <h3>ℹ️ About</h3>
         <p class="muted" style="margin-top:0;font-size:13px;line-height:1.7">
-          <b style="color:var(--text)">Roblox Account Manager — Web Edition v1.0.0</b><br/>
+          <b style="color:var(--text)">RoVault v1.0.0</b> — Roblox Account Manager, Web Edition<br/>
           An open-source-style local tool inspired by
           <a href="https://github.com/ic3w0lf22/Roblox-Account-Manager" target="_blank" rel="noopener" style="color:var(--accent)">Roblox Account Manager</a>
           (ic3w0lf22) and
