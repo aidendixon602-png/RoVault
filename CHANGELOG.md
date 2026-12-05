@@ -3,6 +3,28 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] — 2026-12-05
+
+### Added
+- **Cookie auto-refresh** — Settings → Automation: re-validate every cookie
+  on an interval (off / 30 min / 1 h / 6 h / 12 h / 24 h), update badges and
+  presence, and fire a 🚨 security alert the moment a cookie *newly* expires.
+- **Manual sort with drag-and-drop** — Sort → "Manual order (drag)" rearranges
+  cards by dragging; order persists in the vault.
+- **Account badges** — 💰 Robux balance, ⭐ Premium status (official
+  `economy` + `premiumfeatures/validate-membership` endpoints) and account
+  age from the profile `created` date; plus a total-Robux stat chip.
+  New `POST /api/account-info` endpoint (per-failure graceful).
+- **In-app activity log** — Settings → Activity log: the last 60 security
+  events (same events as Discord alerts), titles only, clearable.
+- **Clipboard auto-clear** — sensitive copies (cookies, passwords, combos,
+  launch links) wipe themselves after 15/30/60 s (default 30) — only if the
+  clipboard still holds what we copied.
+
+### Changed
+- Status refresh now also stores each account's creation date (for age) and
+  Robux/Premium enrichment.
+
 ## [1.0.1] — 2026-12-05
 
 ### Added
@@ -61,5 +83,6 @@ Initial release — the full web edition feature set.
   `npm test` (25-check happy-dom smoke test incl. encryption round-trip),
   GitHub Actions CI.
 
+[1.1.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.1.0
 [1.0.1]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.1
 [1.0.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.0

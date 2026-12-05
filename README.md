@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node ≥18](https://img.shields.io/badge/node-%E2%89%A518-brightgreen.svg)](https://nodejs.org)
 [![CI](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml/badge.svg)](https://github.com/aidendixon602-png/RoVault/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.0.1-brightgreen.svg)](https://github.com/aidendixon602-png/RoVault/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0-brightgreen.svg)](https://github.com/aidendixon602-png/RoVault/releases)
 
 A full-featured, **local-first Roblox account manager** that runs in your browser.
 Inspired by [Roblox Account Manager](https://github.com/ic3w0lf22/Roblox-Account-Manager) (ic3w0lf22, archived) and
@@ -28,6 +28,7 @@ Cookies are sent only to Roblox itself, through the bundled local server.
 | **Multi Roblox** | Setting stored for parity with desktop tools (needs a desktop multi-instance setup; may violate Roblox's terms — your risk) |
 | **Settings** | Dark/light theme, card/list default, launch delay, confirm toggle, auto-lock, backups, demo-data cleanup, delete everything |
 | **Discord security alerts** | Webhook relay (`/api/notify`) posts vault unlocks, **failed unlock attempts**, exports, password changes, account add/delete and sensitive cookie/launch-link copies to your Discord — validated to `discord.com` only, throttled, secrets never included |
+| **v1.1 automation** | Cookie **auto-refresh** on an interval (30 min–24 h) with 🚨 newly-expired alerts · **drag-and-drop** manual card ordering · **💰 Robux / ⭐ Premium / account-age badges** via official economy + `validate-membership` APIs · **clipboard auto-clear** for sensitive copies (default 30 s) · in-app **activity log** |
 | **Local API** | The server exposes a small authenticated HTTP API (see below) |
 
 ## Run
@@ -108,6 +109,7 @@ Every request needs the `X-RAM-Token` header (injected into the page at boot) an
 | POST | `/api/presence` | `{cookie,userIds}` | online / in-game status |
 | POST | `/api/ticket` | `{cookie,placeId,jobId?,linkCode?}` | auth ticket → launch link |
 | POST | `/api/notify` | `{url,embed}` | relay a security alert to your Discord webhook (discord.com URLs only, ≤1 req/s) |
+| POST | `/api/account-info` | `{cookie,userId}` | Robux balance + Premium status (cookie-gated, partial-failure safe) |
 
 ## Security notes
 

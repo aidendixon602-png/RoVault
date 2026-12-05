@@ -23,18 +23,17 @@ alerted to your Discord channel via a hardened `/api/notify` relay.
 
 ## 🔜 Next updates (smaller, high-value)
 
-### v1.1 — "Vault UX"
-- **Drag-and-drop account ordering** + custom manual sort (RAM parity)
-- **Importers**: RAM `AccountData` / decrypted `accounts.dat` (via RAMDecrypt),
+### v1.1 — "Vault UX" ✅ shipped (2026-12-05)
+- ✅ **Drag-and-drop account ordering** + manual sort (RAM parity)
+- ✅ **Cookie auto-refresh** — interval re-validation + 🚨 newly-expired alerts
+- ✅ **Richer account cards**: account age, 💰 Robux / ⭐ Premium badges
+- ✅ **Clipboard auto-clear** (sensitive copies, default 30 s)
+- ✅ **In-app activity log** (mirrors Discord alerts, last 60 events)
+- ⬜ **Importers**: RAM `AccountData` / decrypted `accounts.dat` (via RAMDecrypt),
   MultiHub exports, plain `user:pass` CSV — one "Import from…" wizard
-- **Cookie auto-refresh** — periodically re-validate and flag expiring cookies
-  before they break (MultiHub parity)
-- **Richer account cards**: account age, Robux/Premium badge, last-seen,
-  ban check (cookie APIs)
-- Avatar/profile "refresh" button + batch avatar re-sync
-- Command palette (Ctrl+K) extended beyond search: jump to accounts, games, actions
-- Clipboard auto-clear (copied cookie wiped after 30 s)
-- PWA manifest — installable app icon, offline shell
+- ⬜ Avatar/profile "refresh" button + batch avatar re-sync
+- ⬜ Command palette (Ctrl+K) extended beyond search: jump to accounts, games, actions
+- ⬜ PWA manifest — installable app icon, offline shell
 
 ### v1.2 — "Launch Lab"
 - **Presets / workspaces** — save *accounts + game + delay + options* as a

@@ -421,6 +421,14 @@ label.check input { width: auto; margin-top: 2px; accent-color: var(--accent); }
   background: linear-gradient(0deg, var(--accent-soft), var(--accent-soft)), var(--panel);
   box-shadow: 0 0 0 1px var(--accent);
 }
+.acct-card[draggable="true"] { cursor: grab; }
+.acct-card[draggable="true"]:active { cursor: grabbing; }
+.acct-card.drag-over {
+  border-color: var(--accent);
+  border-style: dashed;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.drag-hint { color: var(--accent); }
 .acct-top { display: flex; gap: 11px; align-items: center; margin-bottom: 10px; }
 .avatar {
   width: 48px;

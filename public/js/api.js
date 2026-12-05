@@ -51,6 +51,9 @@ export const getServers = ({ placeId, cursor = '', limit = 50, sortOrder = 'Asc'
 export const getPresence = (cookie, userIds) =>
   call('/api/presence', { method: 'POST', body: { cookie, userIds } });
 
+export const accountInfo = (cookie, userId) =>
+  call('/api/account-info', { method: 'POST', body: { cookie, userId } });
+
 export const getTicket = ({ cookie, placeId, jobId, linkCode, accessCode }) =>
   call('/api/ticket', {
     method: 'POST',

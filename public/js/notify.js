@@ -6,7 +6,7 @@
  * (it can post to your channel, nothing else); alerts NEVER contain
  * cookies, passwords or the webhook URL itself.
  */
-import { prefs } from './store.js';
+import { prefs, savePrefs } from './store.js';
 import { notifyDiscord } from './api.js';
 
 export const COLORS = {
@@ -20,12 +20,28 @@ const LABELS = { security: 'Security', accounts: 'Accounts', sensitive: 'Sensiti
 
 let chain = Promise.resolve();
 
+/** Record an event in the in-app activity log (always, even with no
+ *  webhook configured). Titles only — never secrets. */
+export function logActivity(category, title, description = '') {
+  prefs.activity = prefs.activity || [];
+  prefs.activity.unshift({
+    t: Date.now(),
+    cat: category,
+    title: String(title).slice(0, 200),
+    desc: String(description || '').slice(0, 200),
+  });
+  prefs.activity = prefs.activity.slice(0, 60);
+  savePrefs();
+}
+
 /**
- * Queue a Discord alert. Resolves true if it was sent, false if skipped.
+ * Log the event in-app, then queue a Discord alert if configured.
+ * Resolves true if it was sent to Discord, false if skipped.
  * Sends are serialized with spacing so rapid events can't trip
  * Discord's per-webhook rate limit.
  */
 export function notify(category, title, description = '', color = COLORS.info) {
+  logActivity(category, title, description);
   const cfg = prefs.webhook;
   if (!cfg?.enabled || !cfg.url) return Promise.resolve(false);
   if (cfg.cats && cfg.cats[category] === false) return Promise.resolve(false);

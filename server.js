@@ -24,7 +24,7 @@ const PORT = Number(process.env.PORT || 3000);
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const ROBLOX_ORIGIN = 'https://www.roblox.com';
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 
 /* Discord webhook relay — only genuine discord.com webhook URLs may pass,
  * so this endpoint can never be used as an open SSRF proxy. */
@@ -521,6 +521,29 @@ async function handleApi(req, res, parsed) {
       const q = parsed.searchParams;
       const ids = (q.get('userIds') || '').split(',').filter(Boolean);
       return send(res, 200, { avatars: await apiAvatars(ids) });
+    }
+
+    /* Account enrichment: Robux balance + Premium status (v1.1.0).
+     * economy/currency and premiumfeatures/validate-membership both need
+     * the account's own cookie; partial failures degrade gracefully. */
+    if (method === 'POST' && p === '/api/account-info') {
+      const body = await readBody(req);
+      const cookie = normalizeCookie(body.cookie);
+      const userId = requireDigits(body.userId, 'userId');
+      const out = { userId, robux: null, premium: null };
+      const [cur, prem] = await Promise.allSettled([
+        rjson(`https://economy.roblox.com/v1/users/${userId}/currency`, { headers: { Cookie: cookie } }),
+        rjson(`https://premiumfeatures.roblox.com/v1/users/${userId}/validate-membership`, { headers: { Cookie: cookie } }),
+      ]);
+      if (cur.status === 'fulfilled') {
+        out.robux = cur.value?.robux ?? null;
+      } else if (cur.reason?.status === 401 || cur.reason?.status === 403) {
+        throw Object.assign(new Error('Cookie rejected — this account is signed out'), { status: 401 });
+      }
+      if (prem.status === 'fulfilled') {
+        out.premium = typeof prem.value === 'boolean' ? prem.value : (prem.value?.isPremium ?? null);
+      }
+      return send(res, 200, out);
     }
 
     if (method === 'GET' && p.startsWith('/api/user/')) {

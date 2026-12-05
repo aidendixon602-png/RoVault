@@ -202,11 +202,17 @@ export function hideContextMenu() {
 }
 
 /* ---------------- clipboard / download ---------------- */
-export async function copyText(text, okMsg = 'Copied to clipboard') {
+/**
+ * Copy text with an optional auto-clear (v1.1.0): if clearMs > 0, the
+ * clipboard is wiped after that delay — but only if it still holds what
+ * we copied (won't clobber something you copied since).
+ */
+export async function copyText(text, okMsg = 'Copied to clipboard', clearMs = 0) {
+  let copied = false;
   try {
     await navigator.clipboard.writeText(text);
+    copied = true;
     toast(okMsg, 'ok');
-    return true;
   } catch {
     try {
       const ta = document.createElement('textarea');
@@ -217,13 +223,24 @@ export async function copyText(text, okMsg = 'Copied to clipboard') {
       ta.select();
       document.execCommand('copy');
       ta.remove();
+      copied = true;
       toast(okMsg, 'ok');
-      return true;
     } catch {
       toast('Could not copy — clipboard blocked', 'err');
       return false;
     }
   }
+  if (copied && clearMs > 0 && navigator.clipboard?.readText) {
+    setTimeout(() => {
+      navigator.clipboard
+        .readText()
+        .then((t) => {
+          if (t === text) return navigator.clipboard.writeText('');
+        })
+        .catch(() => { /* clipboard permission revoked — ignore */ });
+    }, clearMs);
+  }
+  return copied;
 }
 
 export function download(filename, text, mime = 'application/json') {

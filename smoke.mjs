@@ -94,6 +94,20 @@ ok(!!document.querySelector('[data-act="webhook-test"]'), 'webhook test button p
 const notifyMod = await import('./public/js/notify.js');
 const sent = await notifyMod.notify('security', 'smoke', 'should be skipped — no webhook configured');
 ok(sent === false, 'notify() no-ops without a webhook URL');
+ok(store.prefs.activity.some((e) => e.title === 'smoke'), 'notify() still writes the in-app activity log');
+
+/* v1.1.0: automation + activity log settings */
+ok(document.body.innerHTML.includes('Cookie auto-refresh'), 'cookie auto-refresh setting');
+ok(document.body.innerHTML.includes('Clipboard auto-clear'), 'clipboard auto-clear setting');
+ok(document.body.innerHTML.includes('Activity log'), 'activity log panel');
+ok(document.querySelector('[data-set="autoRefreshMins"]') !== null, 'auto-refresh interval select exists');
+
+/* v1.1.0: manual sort option + draggable cards */
+window.location.hash = '#/accounts';
+window.dispatchEvent(new window.Event('hashchange'));
+await sleep(80);
+const sortSel = document.querySelector('[data-act="set-sort"]');
+ok(!!sortSel && sortSel.innerHTML.includes('Manual order'), 'manual sort option in sort select');
 
 /* back to accounts view so the post-unlock card assertions run there */
 window.location.hash = '#/accounts';

@@ -26,6 +26,7 @@ const state = {
   queueLog: [],
   launching: false,
   statusRunning: false,
+  dragId: null, // drag-and-drop reorder (manual sort)
 };
 
 const TITLES = {
@@ -37,6 +38,9 @@ const TITLES = {
 };
 
 let failedUnlockCount = 0;
+
+/** ms before sensitive clipboard copies auto-clear (0 = never). */
+const clearMs = () => (store.vault?.settings?.clipboardClearSecs || 0) * 1000;
 
 /* ================================================================
    Boot / lock
@@ -66,6 +70,7 @@ function enterApp() {
   $('#lock-screen').classList.add('hidden');
   $('#app').classList.remove('hidden');
   resetAutoLock();
+  startScheduler();
   if (!location.hash) location.hash = '#/accounts';
   route();
 }
@@ -74,8 +79,32 @@ function doLock() {
   store.lock();
   state.selection.clear();
   state.statusRunning = false;
+  stopScheduler();
   showLock('unlock');
   toast('Vault locked', 'ok', 1800);
+}
+
+/* ---------- cookie auto-refresh scheduler (v1.1.0) ---------- */
+let autoTimer = null;
+function startScheduler() {
+  clearInterval(autoTimer);
+  autoTimer = setInterval(tickAuto, 60_000);
+  setTimeout(tickAuto, 2500);
+}
+function stopScheduler() {
+  clearInterval(autoTimer);
+  autoTimer = null;
+}
+function tickAuto() {
+  const mins = store.vault?.settings?.autoRefreshMins || 0;
+  if (!mins || state.statusRunning || state.launching) return;
+  if (Date.now() - (store.prefs.autoRefreshAt || 0) < mins * 60_000) return;
+  store.prefs.autoRefreshAt = Date.now();
+  store.savePrefs();
+  const ids = store.vault.accounts.filter((a) => a.cookie).map((a) => a.id);
+  if (!ids.length) return;
+  toast(`⏱ Auto-refreshing ${ids.length} cookie${ids.length > 1 ? 's' : ''}…`, 'info', 3000);
+  refreshStatus(ids);
 }
 
 /* auto lock */
@@ -411,6 +440,7 @@ function filteredAccounts() {
   }
   const s = state.sort;
   list.sort((a, b) => {
+    if (s === 'manual') return (a.order ?? 1e9) - (b.order ?? 1e9);
     if (s === 'name') return (a.username || '').localeCompare(b.username || '');
     if (s === 'created') return (b.createdAt || 0) - (a.createdAt || 0);
     if (s === 'group') return (a.group || '~').localeCompare(b.group || '~') || (a.username || '').localeCompare(b.username || '');
@@ -418,6 +448,23 @@ function filteredAccounts() {
     return (b.lastUsedAt || 0) - (a.lastUsedAt || 0); // recent
   });
   return list;
+}
+
+function ageStr(created) {
+  const y = (Date.now() - new Date(created)) / (365.25 * 86_400_000);
+  return y >= 1 ? `${y.toFixed(1)}y old` : `${Math.max(1, Math.round(y * 12))}mo old`;
+}
+
+function reorderAccounts(dragId, targetId) {
+  const accs = store.vault.accounts;
+  const from = accs.findIndex((a) => a.id === dragId);
+  const to = accs.findIndex((a) => a.id === targetId);
+  if (from < 0 || to < 0 || from === to) return;
+  const [moved] = accs.splice(from, 1);
+  accs.splice(to, 0, moved);
+  accs.forEach((a, i) => { a.order = i; });
+  store.saveSoon();
+  render();
 }
 
 function statusInfo(acc) {
@@ -441,18 +488,21 @@ function renderAccounts(root) {
   const list = filteredAccounts();
   const v = store.vault;
   const inGame = v.accounts.filter((a) => statusInfo(a).cls === 'ingame').length;
+  const totalRobux = v.accounts.reduce((n, a) => n + (a.robux || 0), 0);
 
   const toolbar = `
     <div class="stats-row">
       <span class="stat-chip"><b>${v.accounts.length}</b> accounts</span>
       <span class="stat-chip"><b>${v.groups.length}</b> groups</span>
       <span class="stat-chip"><span class="dot" style="background:var(--green)"></span><b>${inGame}</b> in game</span>
+      ${totalRobux > 0 ? `<span class="stat-chip" title="Sum across refreshed accounts">💰 <b>${fmtNum(totalRobux)}</b> robux</span>` : ''}
       <span class="stat-chip"><b>${v.favorites.length}</b> favorite places</span>
     </div>
     <div class="toolbar">
       <button class="btn sm" data-act="select-all">Select all shown</button>
       ${state.selection.size ? `<button class="btn sm ghost" data-act="select-none">Clear selection</button>` : ''}
       <button class="btn sm" data-act="refresh-status">🔄 Refresh status</button>
+      ${state.sort === 'manual' ? `<span class="drag-hint" style="font-size:12.5px">↕ drag cards to reorder</span>` : ''}
       <div class="spacer"></div>
       <select data-act="set-sort" title="Sort">
         <option value="recent" ${state.sort === 'recent' ? 'selected' : ''}>Recently used</option>
@@ -460,9 +510,11 @@ function renderAccounts(root) {
         <option value="created" ${state.sort === 'created' ? 'selected' : ''}>Newest first</option>
         <option value="group" ${state.sort === 'group' ? 'selected' : ''}>Group</option>
         <option value="stale" ${state.sort === 'stale' ? 'selected' : ''}>Least recently used</option>
+        <option value="manual" ${state.sort === 'manual' ? 'selected' : ''}>Manual order (drag)</option>
       </select>
       <button class="btn sm" data-act="toggle-view">${state.viewMode === 'cards' ? '☰ List' : '▦ Cards'}</button>
-    </div>`;
+    </div>
+    ${state.sort === 'manual' && state.viewMode !== 'cards' ? `<div class="muted" style="font-size:12.5px;margin:-6px 0 12px">Switch to <b>Cards</b> view to drag-reorder.</div>` : ''}`;
 
   if (!v.accounts.length) {
     root.innerHTML = toolbar + `
@@ -510,8 +562,9 @@ function renderAccounts(root) {
 function accountCardHTML(a) {
   const st = statusInfo(a);
   const sel = state.selection.has(a.id);
+  const draggable = state.sort === 'manual';
   return `
-  <div class="acct-card ${sel ? 'selected' : ''}" data-act="toggle-select" data-id="${a.id}" data-acct="1">
+  <div class="acct-card ${sel ? 'selected' : ''}" data-act="toggle-select" data-id="${a.id}" data-acct="1" draggable="${draggable}">
     ${isStale(a) ? '<span class="stale-ring" title="Not used in 20+ days"></span>' : ''}
     <button class="card-star ${a.favorite ? 'on' : ''}" data-act="fav" data-id="${a.id}" title="Favorite">${a.favorite ? '★' : '☆'}</button>
     <div class="acct-top">
@@ -523,6 +576,9 @@ function accountCardHTML(a) {
     </div>
     <div class="acct-meta">
       ${a.group ? `<span class="chip group-chip" data-act="filter-group" data-group="${esc(a.group)}">${esc(a.group)}</span>` : '<span class="chip">Ungrouped</span>'}
+      ${a.robux != null ? `<span class="chip" title="Robux (last refresh)">💰 ${fmtNum(a.robux)}</span>` : ''}
+      ${a.premium ? '<span class="chip fav" title="Premium member">⭐ Premium</span>' : ''}
+      ${a.profileCreated ? `<span class="chip" title="Account created ${new Date(a.profileCreated).toLocaleDateString()}">${ageStr(a.profileCreated)}</span>` : ''}
       ${a.favorite ? '<span class="chip fav">★ fav</span>' : ''}
       ${a.savedPlaceId ? `<span class="chip" title="Saved Place ID">🎮 ${esc(a.savedPlaceId)}</span>` : ''}
       ${a.demo ? '<span class="chip">demo</span>' : ''}
@@ -874,8 +930,8 @@ function accountMenu(x, y, id) {
   items.push({ label: 'Copy username', icon: '📋', onClick: () => copyText(a.username, 'Username copied') });
   if (a.userId) items.push({ label: 'Copy user ID', icon: '📋', onClick: () => copyText(String(a.userId), 'User ID copied') });
   if (a.password) {
-    items.push({ label: 'Copy password', icon: '🔐', onClick: () => copyText(a.password, 'Password copied') });
-    items.push({ label: 'Copy user:pass combo', icon: '📋', onClick: () => copyText(`${a.username}:${a.password}`, 'Combo copied') });
+    items.push({ label: 'Copy password', icon: '🔐', onClick: () => copyText(a.password, 'Password copied', clearMs()) });
+    items.push({ label: 'Copy user:pass combo', icon: '📋', onClick: () => copyText(`${a.username}:${a.password}`, 'Combo copied', clearMs()) });
   }
   if (a.cookie) {
     items.push('-');
@@ -892,7 +948,7 @@ function accountMenu(x, y, id) {
           danger: true,
         });
         if (ok) {
-          const did = await copyText(a.cookie, 'Cookie copied — keep it safe');
+          const did = await copyText(a.cookie, 'Cookie copied — keep it safe', clearMs());
           if (did) notify('sensitive', '🍪 Cookie copied', `\`${a.username}\` — the clipboard now holds a full login.`, COLORS.warn);
         }
       },
@@ -964,6 +1020,7 @@ async function refreshStatus(ids) {
   if (state.statusRunning) return;
   const list = ids.map((i) => store.getAccount(i)).filter(Boolean);
   if (!list.length) return;
+  const before = new Map(list.map((a) => [a.id, a.cookieStatus]));
   state.statusRunning = true;
   for (let i = 0; i < list.length; i++) {
     if (!state.statusRunning) break;
@@ -979,6 +1036,7 @@ async function refreshStatus(ids) {
       acc.userId = u.id;
       acc.displayName = u.displayName;
       if (u.avatarUrl) acc.avatar = u.avatarUrl;
+      if (u.created) acc.profileCreated = u.created;
       acc.cookieStatus = 'valid';
       try {
         const p = await api.getPresence(acc.cookie, [u.id]);
@@ -986,6 +1044,13 @@ async function refreshStatus(ids) {
       } catch {
         acc.presence = null;
       }
+      // enrichment: Robux + Premium (v1.1.0) — non-fatal on failure
+      try {
+        const info = await api.accountInfo(acc.cookie, u.id);
+        if (info.robux != null) acc.robux = info.robux;
+        if (info.premium != null) acc.premium = info.premium;
+        acc.infoAt = Date.now();
+      } catch { /* economy endpoints rate-limit independently */ }
     } catch (ex) {
       if (ex.status === 429) {
         toast('Roblox rate-limited us — wait a minute and retry', 'warn');
@@ -1003,6 +1068,13 @@ async function refreshStatus(ids) {
   hideProgress();
   store.saveSoon();
   render();
+  // v1.1.0: alert on cookies that *newly* expired this run
+  const newlyExpired = list.filter(
+    (a) => a.cookieStatus === 'expired' && before.get(a.id) !== 'expired'
+  );
+  for (const a of newlyExpired) {
+    notify('security', '🚨 Cookie expired', `\`${a.username}\` — sign in again and paste a fresh cookie.`, COLORS.bad);
+  }
   const expired = list.filter((a) => a.cookieStatus === 'expired').length;
   toast(
     expired ? `Checked ${list.length} — ${expired} cookie${expired > 1 ? 's' : ''} expired` : `Checked ${list.length} account${list.length > 1 ? 's' : ''} ✓`,
@@ -1372,7 +1444,7 @@ async function copyLaunchLinkFor(acc) {
       linkCode: jp.linkCode || null,
       accessCode: jp.accessCode || null,
     });
-    copyText(res.link, 'Launch link copied — expires in ~1 minute');
+    copyText(res.link, 'Launch link copied — expires in ~1 minute', clearMs());
     notify('sensitive', '🚀 Launch link created', `\`${acc.username}\` → ${place.name} — single-use ticket in clipboard.`, COLORS.warn);
     store.markUsed(acc.id);
   } catch (ex) {
@@ -1555,6 +1627,41 @@ function renderSettings(root) {
       </div>
 
       <div class="panel">
+        <h3>⏱ Automation</h3>
+        <div class="setting-row">
+          <div><div class="s-label">Cookie auto-refresh</div><div class="s-desc">Re-validates every cookie on an interval, updates Robux/Premium/presence, and fires a 🚨 webhook the moment one expires.</div></div>
+          <div class="s-ctl"><select data-set="autoRefreshMins">
+            ${[0, 30, 60, 360, 720, 1440].map((m) => `<option value="${m}" ${s.autoRefreshMins === m ? 'selected' : ''}>${m === 0 ? 'Off' : m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}
+          </select></div>
+        </div>
+        <div class="setting-row">
+          <div><div class="s-label">Clipboard auto-clear</div><div class="s-desc">Sensitive copies (cookies, passwords, launch links) wipe themselves from the clipboard after this long — only if you haven't copied something else.</div></div>
+          <div class="s-ctl"><select data-set="clipboardClearSecs">
+            ${[0, 15, 30, 60].map((m) => `<option value="${m}" ${s.clipboardClearSecs === m ? 'selected' : ''}>${m === 0 ? 'Never' : m + ' s'}</option>`).join('')}
+          </select></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>📋 Activity log</h3>
+        <div class="muted" style="font-size:12px;margin:-4px 0 10px">Last 60 security events on this device — the same events sent to Discord. Titles only, never secrets.</div>
+        <div class="queue-log" style="max-height:210px">
+          ${
+            (store.prefs.activity || []).length
+              ? store.prefs.activity
+                  .slice(0, 25)
+                  .map(
+                    (e) =>
+                      `<div class="queue-line"><span class="t">${new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span class="who">${esc(e.title)}</span></div>`
+                  )
+                  .join('')
+              : '<div class="empty-note">No events yet — unlock, add an account or copy something sensitive.</div>'
+          }
+        </div>
+        <button class="btn sm mt" data-act="activity-clear">Clear log</button>
+      </div>
+
+      <div class="panel">
         <h3>💾 Backup & data</h3>
         <div class="setting-row">
           <div><div class="s-label">Export encrypted backup</div><div class="s-desc">Portable vault file — restore with your master password.</div></div>
@@ -1581,7 +1688,7 @@ function renderSettings(root) {
       <div class="panel">
         <h3>ℹ️ About</h3>
         <p class="muted" style="margin-top:0;font-size:13px;line-height:1.7">
-          <b style="color:var(--text)">RoVault v1.0.1</b> — Roblox Account Manager, Web Edition<br/>
+          <b style="color:var(--text)">RoVault v1.1.0</b> — Roblox Account Manager, Web Edition<br/>
           An open-source-style local tool inspired by
           <a href="https://github.com/ic3w0lf22/Roblox-Account-Manager" target="_blank" rel="noopener" style="color:var(--accent)">Roblox Account Manager</a>
           (ic3w0lf22) and
@@ -1774,6 +1881,11 @@ function renderHelp(root) {
       <tr><td>Copy cookie / password / user:pass / launch link</td><td>Right-click a card</td></tr>
       <tr><td>Encrypted vault, backups, auto-lock, change password</td><td>Settings</td></tr>
       <tr><td>Discord security alerts (unlocks, failed unlocks, exports, copies)</td><td>Settings → Discord security alerts</td></tr>
+      <tr><td>Cookie auto-refresh on an interval + expiry alerts</td><td>Settings → Automation</td></tr>
+      <tr><td>Manual sort — drag cards to arrange your own order</td><td>Accounts → Sort → Manual order</td></tr>
+      <tr><td>Account badges: 💰 Robux, ⭐ Premium, account age (refresh with status)</td><td>Accounts → 🔄 Refresh status</td></tr>
+      <tr><td>Clipboard auto-clear for cookies/passwords/launch links</td><td>Settings → Automation</td></tr>
+      <tr><td>In-app activity log (mirrors Discord alerts)</td><td>Settings → Activity log</td></tr>
       <tr><td>Local HTTP API</td><td>This server — see README</td></tr>
     </table>
 
@@ -2070,6 +2182,12 @@ function bindViewEvents() {
         break;
       }
       case 'delete-all': deleteAllModal(); break;
+      case 'activity-clear':
+        store.prefs.activity = [];
+        store.savePrefs();
+        render();
+        toast('Activity log cleared', 'ok', 1600);
+        break;
     }
   });
 
@@ -2131,6 +2249,12 @@ function bindViewEvents() {
         store.prefs.webhook.cats[el.dataset.cat] = el.checked;
         store.savePrefs();
         return;
+      } else if (set === 'autoRefreshMins') {
+        v.settings.autoRefreshMins = Number(el.value) || 0;
+        store.prefs.autoRefreshAt = Date.now(); // restart the interval on change
+        store.savePrefs();
+      } else if (set === 'clipboardClearSecs') {
+        v.settings.clipboardClearSecs = Number(el.value) || 0;
       }
       store.saveSoon();
       if (set === 'multiRoblox') renderSettings($('#view'));
@@ -2162,6 +2286,43 @@ function bindViewEvents() {
     if (!card) return;
     e.preventDefault();
     accountMenu(e.clientX, e.clientY, card.dataset.id);
+  });
+
+  /* drag-and-drop reordering (manual sort, v1.1.0) */
+  view.addEventListener('dragstart', (e) => {
+    const card = e.target.closest('.acct-card[draggable="true"]');
+    if (!card) return;
+    state.dragId = card.dataset.id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', card.dataset.id);
+  });
+  view.addEventListener('dragover', (e) => {
+    if (!state.dragId) return;
+    const card = e.target.closest('.acct-card');
+    if (!card || card.dataset.id === state.dragId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    $$('.acct-card.drag-over').forEach((c) => c.classList.remove('drag-over'));
+    card.classList.add('drag-over');
+  });
+  view.addEventListener('dragleave', (e) => {
+    const c = e.target.closest?.('.acct-card');
+    if (c) c.classList.remove('drag-over');
+  });
+  view.addEventListener('drop', (e) => {
+    if (!state.dragId) return;
+    const card = e.target.closest('.acct-card');
+    e.preventDefault();
+    $$('.acct-card.drag-over').forEach((c) => c.classList.remove('drag-over'));
+    if (card && card.dataset.id !== state.dragId) {
+      reorderAccounts(state.dragId, card.dataset.id);
+      toast('Order saved', 'ok', 1400);
+    }
+    state.dragId = null;
+  });
+  view.addEventListener('dragend', () => {
+    state.dragId = null;
+    $$('.acct-card.drag-over').forEach((c) => c.classList.remove('drag-over'));
   });
 
   /* groups panel context menu */

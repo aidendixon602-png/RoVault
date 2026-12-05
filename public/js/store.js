@@ -40,6 +40,8 @@ export const prefs = {
   lastPlace: null, // { placeId, universeId, name, iconUrl, creatorName, playing, maxPlayers }
   hasVault: false,
   webhook: { enabled: true, url: '', cats: { security: true, accounts: true, sensitive: true } },
+  activity: [], // in-app security event log (titles only, no secrets)
+  autoRefreshAt: 0, // last cookie auto-refresh run
 };
 
 export function loadPrefs() {
@@ -50,6 +52,8 @@ export function loadPrefs() {
   // resilient nested defaults (older/newer shapes)
   prefs.webhook = { enabled: true, url: '', ...(prefs.webhook || {}) };
   prefs.webhook.cats = { security: true, accounts: true, sensitive: true, ...(prefs.webhook.cats || {}) };
+  prefs.activity = Array.isArray(prefs.activity) ? prefs.activity : [];
+  prefs.autoRefreshAt = prefs.autoRefreshAt || 0;
 }
 export function savePrefs() {
   try {
@@ -87,6 +91,8 @@ export function freshVault() {
       multiRoblox: false,
       confirmLaunch: true,
       autoLockMins: 0,
+      autoRefreshMins: 0, // 0 = off; cookie re-validation interval
+      clipboardClearSecs: 30, // auto-clear sensitive clipboard copies (0 = never)
     },
   };
 }
@@ -98,7 +104,7 @@ function normalize(v) {
   v.recents ||= [];
   v.favorites ||= [];
   v.settings = { ...fresh.settings, ...(v.settings || {}) };
-  for (const a of v.accounts) {
+  v.accounts.forEach((a, i) => {
     a.id ||= crypto.randomUUID();
     a.createdAt ||= Date.now();
     a.notes ||= '';
@@ -106,7 +112,8 @@ function normalize(v) {
     a.group ||= '';
     a.cookie ||= '';
     a.password ||= '';
-  }
+    a.order ??= i;
+  });
   return v;
 }
 
@@ -224,10 +231,15 @@ export function addAccount(data) {
     password: data.password || '',
     favorite: false,
     createdAt: Date.now(),
+    order: vault.accounts.length,
     lastUsedAt: null,
     lastCheckedAt: null,
     cookieStatus: data.cookie ? 'unknown' : 'none',
     presence: null,
+    robux: null,
+    premium: null,
+    profileCreated: data.profileCreated || null,
+    infoAt: null,
     savedPlaceId: data.savedPlaceId || '',
     savedJobId: data.savedJobId || '',
     demo: !!data.demo,
