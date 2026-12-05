@@ -56,3 +56,6 @@ export const getTicket = ({ cookie, placeId, jobId, linkCode, accessCode }) =>
     method: 'POST',
     body: { cookie, placeId, jobId: jobId || null, linkCode: linkCode || null, accessCode: accessCode || null },
   });
+
+export const notifyDiscord = (url, embed) =>
+  call('/api/notify', { method: 'POST', body: { url, embed } });

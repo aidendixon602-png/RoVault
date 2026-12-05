@@ -85,6 +85,21 @@ for (const [hash, marker, label] of routes) {
   ok(document.body.innerHTML.includes(marker), label);
 }
 
+/* discord webhook settings (v1.0.1) */
+window.location.hash = '#/settings';
+window.dispatchEvent(new window.Event('hashchange'));
+await sleep(80);
+ok(document.body.innerHTML.includes('Discord security alerts'), 'discord webhook settings panel');
+ok(!!document.querySelector('[data-act="webhook-test"]'), 'webhook test button present');
+const notifyMod = await import('./public/js/notify.js');
+const sent = await notifyMod.notify('security', 'smoke', 'should be skipped — no webhook configured');
+ok(sent === false, 'notify() no-ops without a webhook URL');
+
+/* back to accounts view so the post-unlock card assertions run there */
+window.location.hash = '#/accounts';
+window.dispatchEvent(new window.Event('hashchange'));
+await sleep(60);
+
 /* theme toggle */
 const before = document.documentElement.dataset.theme;
 $('#theme-toggle').dispatchEvent(new window.Event('click', { bubbles: true }));

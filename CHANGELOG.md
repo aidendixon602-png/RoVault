@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1] — 2026-12-05
+
+### Added
+- **Discord security alerts** — Settings → *Discord security alerts*:
+  paste a Discord webhook URL and RoVault posts security events to your
+  channel so you know the moment something happens:
+  - 🔐 **Security** — vault created / unlocked, **failed unlock attempts**,
+    master-password change, vault imported/merged, backups exported,
+    ⚠ plaintext export, vault deleted (including from the lock screen)
+  - 👥 **Accounts** — account added (cookie / username / bulk) or deleted
+  - ⚠️ **Sensitive** — cookie copied, launch link created
+- Local relay `POST /api/notify` — accepts **only** `discord.com` webhook URLs
+  (no SSRF), never follows redirects, caps payload size, throttles to ≤1
+  request/second (Discord-safe), passes through rate-limit/404 errors
+  clearly. Alerts never contain cookies, passwords, or the webhook URL.
+- Webhook config stored in browser prefs (not the vault) deliberately, so
+  lock-screen events still fire; cleared by *Delete everything*.
+- Test-alert button with validation feedback.
+- New smoke checks (settings panel present, `notify()` no-ops without a URL).
+
+### Changed
+- Backup filenames now use the `rovault-` prefix.
+
 ## [1.0.0] — 2026-12-05
 
 Initial release — the full web edition feature set.
@@ -38,4 +61,5 @@ Initial release — the full web edition feature set.
   `npm test` (25-check happy-dom smoke test incl. encryption round-trip),
   GitHub Actions CI.
 
+[1.0.1]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.1
 [1.0.0]: https://github.com/aidendixon602-png/RoVault/releases/tag/v1.0.0

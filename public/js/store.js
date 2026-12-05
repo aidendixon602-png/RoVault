@@ -30,13 +30,16 @@ function store() {
   return ls() || memLS;
 }
 
-/* ---------- prefs (plain, non-sensitive) ---------- */
+/* ---------- prefs (plain, non-sensitive) ----------
+ * webhook config intentionally lives here, not in the encrypted vault:
+ * failed-unlock and vault-deleted alerts must work while locked.        */
 export const prefs = {
   theme: 'dark',
   view: 'cards',
   sort: 'recent',
   lastPlace: null, // { placeId, universeId, name, iconUrl, creatorName, playing, maxPlayers }
   hasVault: false,
+  webhook: { enabled: true, url: '', cats: { security: true, accounts: true, sensitive: true } },
 };
 
 export function loadPrefs() {
@@ -44,6 +47,9 @@ export function loadPrefs() {
     const raw = store().getItem(PREFS_KEY);
     if (raw) Object.assign(prefs, JSON.parse(raw));
   } catch { /* ignore */ }
+  // resilient nested defaults (older/newer shapes)
+  prefs.webhook = { enabled: true, url: '', ...(prefs.webhook || {}) };
+  prefs.webhook.cats = { security: true, accounts: true, sensitive: true, ...(prefs.webhook.cats || {}) };
 }
 export function savePrefs() {
   try {
@@ -198,6 +204,9 @@ export function wipeEverything() {
   vault = null;
   session = null;
   prefs.hasVault = false;
+  // keep theme, drop webhook config + last place
+  prefs.webhook = { enabled: true, url: '', cats: { security: true, accounts: true, sensitive: true } };
+  prefs.lastPlace = null;
 }
 
 /* ---------- accounts ---------- */

@@ -24,7 +24,13 @@ const PORT = Number(process.env.PORT || 3000);
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const ROBLOX_ORIGIN = 'https://www.roblox.com';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
+
+/* Discord webhook relay — only genuine discord.com webhook URLs may pass,
+ * so this endpoint can never be used as an open SSRF proxy. */
+const DISCORD_WEBHOOK_RE =
+  /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d{5,40}\/[\w-]{10,250}$/;
+let lastWebhookAt = 0;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -407,6 +413,60 @@ async function handleApi(req, res, parsed) {
   try {
     if (method === 'GET' && p === '/api/health') {
       return send(res, 200, { ok: true, version: VERSION });
+    }
+
+    /* Relay a security alert to the user's Discord webhook (v1.0.1).
+     * The client passes the webhook URL from its stored settings; we verify
+     * it really is a Discord webhook, throttle to ≤1 req/s, cap payload
+     * size, and never follow redirects. Alerts must never contain secrets. */
+    if (method === 'POST' && p === '/api/notify') {
+      const body = await readBody(req);
+      const url = String(body.url || '').trim();
+      if (!DISCORD_WEBHOOK_RE.test(url)) {
+        return send(res, 400, { error: 'URL must be a discord.com webhook link' });
+      }
+      const embedIn = body.embed && typeof body.embed === 'object' ? body.embed : null;
+      const content = typeof body.content === 'string' ? body.content.slice(0, 1900) : '';
+      if (!embedIn && !content) return send(res, 400, { error: 'Nothing to send' });
+
+      // Throttle: Discord allows ~5 requests / 2 s per webhook.
+      const wait = lastWebhookAt + 1100 - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      lastWebhookAt = Date.now();
+
+      const payload = content
+        ? { content }
+        : {
+            embeds: [
+              {
+                title: String(embedIn.title || '').slice(0, 256),
+                description: String(embedIn.description || '').slice(0, 1000),
+                color: Number(embedIn.color) || 0x4f8cff,
+                ...(embedIn.timestamp ? { timestamp: String(embedIn.timestamp).slice(0, 40) } : {}),
+                footer: { text: String(embedIn.footer?.text || 'RoVault').slice(0, 128) },
+              },
+            ],
+          };
+
+      let dr;
+      try {
+        dr = await rfetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          redirect: 'manual',
+        });
+      } catch {
+        return send(res, 502, { error: 'Could not reach Discord' });
+      }
+      if (dr.ok || dr.status === 204) return send(res, 200, { ok: true });
+      if (dr.status === 401 || dr.status === 404) {
+        return send(res, 400, { error: 'Webhook not found — check the URL' });
+      }
+      if (dr.status === 429) {
+        return send(res, 429, { error: 'Discord rate limit — try again shortly' });
+      }
+      return send(res, 502, { error: `Discord returned ${dr.status}` });
     }
 
     if (method === 'POST' && p === '/api/auth') {

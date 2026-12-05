@@ -15,6 +15,10 @@ notes, favorites · status refresh with presence · Place/Job/private-server
 launching with auth tickets · server browser · settings, backups, help ·
 local HTTP API · CI + smoke tests.
 
+**v1.0.1 (shipped):** 🔔 **Discord webhook security logging** — failed
+unlocks, exports, password changes, account add/delete and sensitive copies
+alerted to your Discord channel via a hardened `/api/notify` relay.
+
 ---
 
 ## 🔜 Next updates (smaller, high-value)

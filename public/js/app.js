@@ -1,6 +1,7 @@
 /* Roblox Account Manager — main app */
 import * as store from './store.js';
 import * as api from './api.js';
+import { notify, COLORS } from './notify.js';
 import {
   $, $$, esc, sleep, fmtRel, fmtNum, toast, openModal, confirmDialog,
   showContextMenu, hideContextMenu, copyText, download, avatarHTML, openProtocol,
@@ -34,6 +35,8 @@ const TITLES = {
   settings: 'Settings',
   help: 'Help',
 };
+
+let failedUnlockCount = 0;
 
 /* ================================================================
    Boot / lock
@@ -148,6 +151,7 @@ function bindShell() {
     try {
       await store.createVault(p1);
       enterApp();
+      notify('security', 'Vault created', 'Master password set — vault initialized in this browser.', COLORS.ok);
       toast('Vault created — add your first account 🎉', 'ok');
     } catch (ex) {
       err.textContent = ex.message;
@@ -168,6 +172,7 @@ function bindShell() {
     try {
       await store.createVault(password, { demo: true });
       enterApp();
+      notify('security', 'Vault created (demo data)', 'Sample accounts seeded — remove them from Settings when ready.', COLORS.ok);
       toast(
         p1.length >= 4
           ? 'Demo vault created — unlock with your password'
@@ -188,13 +193,22 @@ function bindShell() {
       await store.unlock(pass);
       err.classList.add('hidden');
       $('#unlock-pass').value = '';
+      failedUnlockCount = 0;
       enterApp();
+      notify('security', 'Vault unlocked', 'Master password accepted.', COLORS.ok);
     } catch (ex) {
       err.textContent = ex.message || 'Incorrect password';
       err.classList.remove('hidden');
       $('#unlock-form').classList.remove('shake');
       void $('#unlock-form').offsetWidth;
       $('#unlock-form').classList.add('shake');
+      failedUnlockCount += 1;
+      notify(
+        'security',
+        `⚠ Failed unlock attempt #${failedUnlockCount}`,
+        'Wrong master password at the lock screen. If this was not you, someone is trying to open your vault.',
+        COLORS.bad
+      );
     }
   });
 
@@ -233,9 +247,11 @@ function bindShell() {
         danger: true,
       });
       if (!ok) return;
+      const names = ids.map((i) => store.getAccount(i)?.username).filter(Boolean);
       store.removeAccounts(ids);
       state.selection.clear();
       render();
+      notify('accounts', `${ids.length} accounts deleted`, `🗑 ${names.slice(0, 6).join(', ')}${names.length > 6 ? '…' : ''}`, COLORS.bad);
       toast('Deleted', 'ok');
     }
   });
@@ -274,9 +290,11 @@ async function importFlow(text) {
             close();
             if (res.merged) {
               render();
+              notify('security', 'Vault merged from backup', `${res.added} account(s) merged.`, COLORS.ok);
               toast(`Merged ${res.added} accounts from backup`, 'ok');
             } else {
               showLock('unlock');
+              notify('security', 'Vault replaced from backup', 'Imported vault now requires its own password.', COLORS.ok);
               toast('Backup imported — unlock with its password', 'ok', 4500);
             }
           } catch (ex) {
@@ -661,6 +679,7 @@ async function doAddCookie(body) {
     });
     body.querySelector('#f-cookie').value = '';
     render();
+    notify('accounts', 'Account added', `🍪 \`${u.name}\` via cookie`, COLORS.info);
     toast(`Added <b>${esc(u.name)}</b>`, 'ok');
     return true;
   } catch (ex) {
@@ -696,6 +715,7 @@ async function doAddUsername(body) {
     const avatars = await api.getAvatars(users.map((u) => u.id)).catch(() => ({ avatars: {} }));
     let added = 0;
     let skipped = 0;
+    const addedNames = [];
     for (const u of users) {
       if (store.vault.accounts.some((a) => a.userId === u.id)) {
         skipped++;
@@ -709,8 +729,10 @@ async function doAddUsername(body) {
         group,
       });
       added++;
+      addedNames.push(u.name);
     }
     render();
+    if (added) notify('accounts', `Account${added === 1 ? '' : 's'} added`, `🔎 ${addedNames.slice(0, 6).join(', ')}${addedNames.length > 6 ? '…' : ''}`, COLORS.info);
     toast(`Added ${added} account${added === 1 ? '' : 's'}${skipped ? `, skipped ${skipped} duplicate${skipped > 1 ? 's' : ''}` : ''}`, 'ok');
     return true;
   } catch (ex) {
@@ -748,6 +770,7 @@ async function doAddBulk(body) {
     added++;
   }
   render();
+  if (added) notify('accounts', 'Credentials imported', `📋 ${added} user:pass line(s) — passwords stored encrypted.`, COLORS.info);
   toast(`Imported ${added} credential${added === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped)` : ''}`, 'ok');
   return true;
 }
@@ -799,6 +822,7 @@ function openEditModal(id) {
           state.selection.delete(a.id);
           close();
           render();
+          notify('accounts', 'Account deleted', `🗑 \`${a.username}\``, COLORS.bad);
           toast('Account deleted', 'ok');
         },
       },
@@ -867,7 +891,10 @@ function accountMenu(x, y, id) {
           confirmLabel: 'Copy anyway',
           danger: true,
         });
-        if (ok) copyText(a.cookie, 'Cookie copied — keep it safe');
+        if (ok) {
+          const did = await copyText(a.cookie, 'Cookie copied — keep it safe');
+          if (did) notify('sensitive', '🍪 Cookie copied', `\`${a.username}\` — the clipboard now holds a full login.`, COLORS.warn);
+        }
       },
     });
   }
@@ -905,6 +932,7 @@ function accountMenu(x, y, id) {
       store.removeAccounts([id]);
       state.selection.delete(id);
       render();
+      notify('accounts', 'Account deleted', `🗑 \`${a.username}\``, COLORS.bad);
       toast('Account deleted', 'ok');
     },
   });
@@ -1345,6 +1373,7 @@ async function copyLaunchLinkFor(acc) {
       accessCode: jp.accessCode || null,
     });
     copyText(res.link, 'Launch link copied — expires in ~1 minute');
+    notify('sensitive', '🚀 Launch link created', `\`${acc.username}\` → ${place.name} — single-use ticket in clipboard.`, COLORS.warn);
     store.markUsed(acc.id);
   } catch (ex) {
     toast(ex.message, 'err');
@@ -1449,6 +1478,7 @@ async function fetchServers({ append = false, cursor = '' } = {}) {
 function renderSettings(root) {
   const v = store.vault;
   const s = v.settings;
+  const w = store.prefs.webhook;
   root.innerHTML = `
     <div class="settings-grid">
       <div class="panel">
@@ -1504,6 +1534,27 @@ function renderSettings(root) {
       </div>
 
       <div class="panel">
+        <h3>🔔 Discord security alerts</h3>
+        <div class="setting-row">
+          <div><div class="s-label">Enable alerts</div><div class="s-desc">RoVault posts security events to your Discord channel — you'll know the moment something happens, even from the lock screen.</div></div>
+          <div class="s-ctl"><label class="check"><input type="checkbox" data-set="webhookEnabled" ${w.enabled ? 'checked' : ''} /></label></div>
+        </div>
+        <label class="field"><span>Webhook URL (write-only secret)</span>
+          <input type="password" id="wh-url" data-set="webhookUrl" value="${esc(w.url)}" placeholder="https://discord.com/api/webhooks/…" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="s-label" style="margin-bottom:8px">Alert categories</div>
+        <div class="settings-strip" style="margin-bottom:4px">
+          <label class="check setting-inline"><input type="checkbox" data-set="webhookCat" data-cat="security" ${w.cats.security ? 'checked' : ''} /> 🔐 Security — unlocks, exports, password, deletes</label>
+          <label class="check setting-inline"><input type="checkbox" data-set="webhookCat" data-cat="accounts" ${w.cats.accounts ? 'checked' : ''} /> 👥 Accounts — added / removed</label>
+          <label class="check setting-inline"><input type="checkbox" data-set="webhookCat" data-cat="sensitive" ${w.cats.sensitive ? 'checked' : ''} /> ⚠️ Sensitive — cookie & launch-link copies</label>
+        </div>
+        <div class="mt" style="display:flex;gap:9px;align-items:center;flex-wrap:wrap">
+          <button class="btn sm primary" data-act="webhook-test">Send test alert</button>
+          <span class="muted" style="font-size:12px">Stored in browser prefs (not the vault) so lock-screen alerts work. Events never contain cookies, passwords or the webhook URL.</span>
+        </div>
+      </div>
+
+      <div class="panel">
         <h3>💾 Backup & data</h3>
         <div class="setting-row">
           <div><div class="s-label">Export encrypted backup</div><div class="s-desc">Portable vault file — restore with your master password.</div></div>
@@ -1530,7 +1581,7 @@ function renderSettings(root) {
       <div class="panel">
         <h3>ℹ️ About</h3>
         <p class="muted" style="margin-top:0;font-size:13px;line-height:1.7">
-          <b style="color:var(--text)">RoVault v1.0.0</b> — Roblox Account Manager, Web Edition<br/>
+          <b style="color:var(--text)">RoVault v1.0.1</b> — Roblox Account Manager, Web Edition<br/>
           An open-source-style local tool inspired by
           <a href="https://github.com/ic3w0lf22/Roblox-Account-Manager" target="_blank" rel="noopener" style="color:var(--accent)">Roblox Account Manager</a>
           (ic3w0lf22) and
@@ -1577,6 +1628,7 @@ async function changePasswordModal() {
           try {
             await store.changePassword(oldP, n1);
             close();
+            notify('security', 'Master password changed', 'Vault re-encrypted with the new password.', COLORS.ok);
             toast('Master password changed', 'ok');
           } catch (ex) {
             err.textContent = ex.message;
@@ -1602,11 +1654,12 @@ async function deleteAllModal() {
       {
         label: 'Delete everything',
         danger: true,
-        onClick: (close) => {
+        onClick: async (close) => {
           if (body.querySelector('#da-confirm').value !== 'DELETE') {
             toast('Type DELETE exactly to confirm', 'warn');
             return false;
           }
+          await notify('security', '🗑 Vault deleted', 'Everything erased from this browser via Settings.', COLORS.bad);
           store.wipeEverything();
           close();
           showLock('create');
@@ -1720,6 +1773,7 @@ function renderHelp(root) {
       <tr><td>Per-account saved Place/Job IDs</td><td>Edit account</td></tr>
       <tr><td>Copy cookie / password / user:pass / launch link</td><td>Right-click a card</td></tr>
       <tr><td>Encrypted vault, backups, auto-lock, change password</td><td>Settings</td></tr>
+      <tr><td>Discord security alerts (unlocks, failed unlocks, exports, copies)</td><td>Settings → Discord security alerts</td></tr>
       <tr><td>Local HTTP API</td><td>This server — see README</td></tr>
     </table>
 
@@ -1951,9 +2005,37 @@ function bindViewEvents() {
       /* settings actions */
       case 'change-pass': changePasswordModal(); break;
       case 'lock-now': doLock(); break;
+      case 'webhook-test': {
+        const url = ($('#wh-url')?.value || '').trim();
+        store.prefs.webhook.url = url;
+        store.savePrefs();
+        if (!url) {
+          toast('Paste your Discord webhook URL first', 'warn');
+          break;
+        }
+        el.disabled = true;
+        try {
+          await api.notifyDiscord(url, {
+            title: '✅ RoVault test alert',
+            description:
+              'Security logging is working. Failed unlocks, exports, password changes and sensitive copies will show up here.',
+            color: COLORS.ok,
+            timestamp: new Date().toISOString(),
+            footer: { text: 'RoVault · test' },
+          });
+          toast('Test alert sent to Discord ✓', 'ok');
+        } catch (ex) {
+          toast(ex.message, 'err');
+        } finally {
+          el.disabled = false;
+        }
+        break;
+      }
       case 'export-enc': {
+        const fname = `rovault-backup-${new Date().toISOString().slice(0, 10)}.json`;
         const blob = await store.exportVaultBlob();
-        download(`roblox-vault-backup-${new Date().toISOString().slice(0, 10)}.json`, blob);
+        download(fname, blob);
+        notify('sensitive', '💾 Encrypted backup exported', fname, COLORS.info);
         toast('Encrypted backup downloaded', 'ok');
         break;
       }
@@ -1976,7 +2058,8 @@ function bindViewEvents() {
           danger: true,
         });
         if (!ok2) break;
-        download(`roblox-vault-PLAINTEXT-${new Date().toISOString().slice(0, 10)}.json`, await store.exportPlain());
+        download(`rovault-PLAINTEXT-${new Date().toISOString().slice(0, 10)}.json`, await store.exportPlain());
+        notify('sensitive', '⚠ Plaintext vault exported', 'File contains every cookie + password in plain text — delete it when done.', COLORS.bad);
         toast('Plaintext export downloaded — delete it when done', 'warn', 5000);
         break;
       }
@@ -2036,6 +2119,18 @@ function bindViewEvents() {
       else if (set === 'autoLockMins') {
         v.settings.autoLockMins = Number(el.value) || 0;
         resetAutoLock();
+      } else if (set === 'webhookEnabled') {
+        store.prefs.webhook.enabled = el.checked;
+        store.savePrefs();
+        return;
+      } else if (set === 'webhookUrl') {
+        store.prefs.webhook.url = el.value.trim();
+        store.savePrefs();
+        return;
+      } else if (set === 'webhookCat') {
+        store.prefs.webhook.cats[el.dataset.cat] = el.checked;
+        store.savePrefs();
+        return;
       }
       store.saveSoon();
       if (set === 'multiRoblox') renderSettings($('#view'));
