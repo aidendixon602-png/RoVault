@@ -13,7 +13,7 @@ const { document } = window;
 globalThis.window = window;
 globalThis.document = document;
 globalThis.location = window.location;
-globalThis.navigator = window.navigator;
+Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true });
 globalThis.localStorage = window.localStorage;
 globalThis.Event = window.Event;
 globalThis.HTMLElement = window.HTMLElement;
@@ -53,13 +53,20 @@ ok($('#lock-screen') && !$('#lock-screen').classList.contains('hidden'), 'lock s
 ok(!$('#create-form').classList.contains('hidden'), 'create form shown for fresh vault');
 ok($('#unlock-form').classList.contains('hidden'), 'unlock form hidden on fresh vault');
 
-/* create a vault */
+/* The visibility control never submits the form or changes the entered value. */
+const createReveal = $('[aria-controls="create-pass"]');
 $('#create-pass').value = 'test1234';
+createReveal.click();
+ok($('#create-pass').type === 'text' && createReveal.getAttribute('aria-pressed') === 'true', 'create password can be revealed');
+ok($('#create-pass').value === 'test1234' && !$('#create-form').classList.contains('hidden'), 'revealing preserves the password without submitting');
+
+/* create a vault */
 $('#create-pass2').value = 'test1234';
 $('#create-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 await sleep(500);
 ok($('#app') && !$('#app').classList.contains('hidden'), 'app shell visible after vault creation');
 ok($('#lock-screen').classList.contains('hidden'), 'lock screen hidden after creation');
+ok($('#create-pass').type === 'password' && !$('#create-pass').value && !$('#create-pass2').value, 'creation clears and masks both password fields');
 ok(!!$('.empty-state'), 'empty state rendered with no accounts');
 
 /* add account via the store (as the UI would) */
@@ -203,15 +210,21 @@ ok(!$('#lock-screen').classList.contains('hidden'), 'lock button returns to lock
 ok(!$('#unlock-form').classList.contains('hidden'), 'unlock form shown after lock');
 
 /* wrong password rejected, right password accepted */
+const unlockReveal = $('[aria-controls="unlock-pass"]');
+unlockReveal.click();
+unlockReveal.click();
+ok($('#unlock-pass').type === 'password' && unlockReveal.getAttribute('aria-pressed') === 'false', 'unlock password can be re-masked');
 $('#unlock-pass').value = 'wrong';
 $('#unlock-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 await sleep(250);
 ok(!$('#unlock-error').classList.contains('hidden'), 'wrong password rejected');
 ok($('#app').classList.contains('hidden'), 'still locked after wrong password');
 $('#unlock-pass').value = 'test1234';
+unlockReveal.click();
 $('#unlock-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 await sleep(300);
 ok(!$('#app').classList.contains('hidden'), 'correct password unlocks');
+ok($('#unlock-pass').type === 'password' && !$('#unlock-pass').value && unlockReveal.getAttribute('aria-pressed') === 'false', 'unlock clears and masks a revealed password');
 ok(!!$('.acct-card'), 'accounts restored after re-unlock (encryption round-trip)');
 
 console.log('');
