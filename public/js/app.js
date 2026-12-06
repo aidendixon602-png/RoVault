@@ -54,7 +54,22 @@ function applyTheme(t) {
   store.savePrefs();
 }
 
+function setPasswordVisible(button, visible) {
+  const input = document.getElementById(button.getAttribute('aria-controls'));
+  input.type = visible ? 'text' : 'password';
+  button.setAttribute('aria-pressed', String(visible));
+  button.querySelector('use').setAttribute('href', visible ? '#gate-eye-off' : '#gate-eye');
+}
+
+function resetLockFields() {
+  $('#create-form').reset();
+  $('#unlock-form').reset();
+  $$('.gate-reveal').forEach((button) => setPasswordVisible(button, false));
+}
+
 function showLock(mode) {
+  // Discard old inputs when switching vaults, but leave first-load autofill alone.
+  if (!$('#lock-screen').classList.contains('hidden')) resetLockFields();
   $('#app').classList.add('hidden');
   $('#lock-screen').classList.remove('hidden');
   $('#bulk-bar').classList.add('hidden');
@@ -68,6 +83,7 @@ function showLock(mode) {
 }
 
 function enterApp() {
+  resetLockFields();
   $('#lock-screen').classList.add('hidden');
   $('#app').classList.remove('hidden');
   resetAutoLock();
@@ -167,6 +183,12 @@ function bindShell() {
     toast('Vault deleted', 'warn');
   });
 
+  $$('.gate-reveal').forEach((button) => {
+    button.addEventListener('click', () => {
+      setPasswordVisible(button, button.getAttribute('aria-pressed') !== 'true');
+    });
+  });
+
   /* create / unlock */
   $('#create-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -228,7 +250,6 @@ function bindShell() {
     try {
       await store.unlock(pass);
       err.classList.add('hidden');
-      $('#unlock-pass').value = '';
       failedUnlockCount = 0;
       enterApp();
       notify('security', 'Vault unlocked', 'Master password accepted.', COLORS.ok);

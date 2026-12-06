@@ -1,16 +1,19 @@
-/* RoVault service worker — offline shell (v1.2.0)
+/* RoVault service worker — offline shell
  *
  * - App shell (HTML/CSS/JS/icons) is precached and served cache-first.
  * - Navigations are NETWORK-FIRST so the per-boot API token embedded in
  *   index.html is always fresh (a cached token would 401 after restart).
  * - /api/* is NEVER cached (it carries cookies/tickets).
  */
-const CACHE = 'rovault-v1.3.0';
+const CACHE = 'rovault-v1.3.0-access-1';
 
 const SHELL = [
   '/',
   '/index.html',
   '/styles.css',
+  '/lock.css',
+  '/images/vault-core.jpg',
+  '/fonts/space-grotesk/latin.woff2',
   '/manifest.webmanifest',
   '/js/app.js',
   '/js/store.js',
@@ -36,7 +39,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('rovault-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

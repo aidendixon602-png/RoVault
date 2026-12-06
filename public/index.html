@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>RoVault — Roblox Account Manager</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="lock.css" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0b0e14" />
   <meta name="description" content="RoVault — encrypted local Roblox account manager: vault, multi-account launching, server browser, security alerts." />
@@ -16,48 +17,101 @@
 
   <!-- ===================== LOCK SCREEN ===================== -->
   <div id="lock-screen" class="lock-screen hidden">
-    <div class="lock-bg"></div>
-    <div class="lock-card">
-      <div class="lock-logo">
-        <svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true">
-          <rect x="9" y="9" width="30" height="30" rx="4" transform="rotate(16 24 24)" fill="#4f8cff"/>
-          <rect x="18" y="18" width="12" height="12" rx="2" transform="rotate(16 24 24)" fill="#0b0e14"/>
-        </svg>
-      </div>
-      <h1>RoVault</h1>
-      <p class="lock-sub">Roblox Account Manager — Web Edition.<br/>Your accounts, encrypted and stored only on this device.</p>
+    <svg class="gate-glyphs" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
+      <symbol id="gate-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="11" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5m-4 5v2"/></symbol>
+      <symbol id="gate-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4.5"/><path d="m11.3 10.7 7.8-7.8m-3.8 3.8 2.5 2.5m-5.1.1 1.8 1.8"/></symbol>
+      <symbol id="gate-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+      <symbol id="gate-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M9.9 5.3c.7-.2 1.4-.3 2.1-.3 6.4 0 10 7 10 7s-1 2-3 3.8M6.1 6.7A19 19 0 0 0 2 12s3.6 7 10 7c1.7 0 3.3-.5 4.6-1.2"/></symbol>
+      <symbol id="gate-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="gate-restore" viewBox="0 0 24 24"><path d="M3.5 10A8.5 8.5 0 1 1 5 17M3.5 4.8v5.6h5.6M12 7.5v5l3 1.8"/></symbol>
+      <symbol id="gate-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6V4h6v2m-9 1 1 13h10l1-13m-8 3v7m4-7v7"/></symbol>
+      <symbol id="gate-shield" viewBox="0 0 24 24"><path d="m12 2.5 8 3.3v5c0 5-3.8 8.5-8 10.7-4.2-2.2-8-5.7-8-10.7v-5Z"/><path d="m8.5 11.8 2.3 2.3 4.7-5"/></symbol>
+      <symbol id="gate-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-9v.5"/></symbol>
+      <symbol id="gate-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></symbol>
+    </svg>
 
-      <!-- Create mode -->
-      <form id="create-form" class="hidden" autocomplete="off">
-        <label class="field">
-          <span>Master password</span>
-          <input type="password" id="create-pass" placeholder="Choose a strong password" autocomplete="new-password" required minlength="4" />
-        </label>
-        <label class="field">
-          <span>Confirm password</span>
-          <input type="password" id="create-pass2" placeholder="Repeat it" autocomplete="new-password" required minlength="4" />
-        </label>
-        <div class="lock-hint">⚠️ There is <b>no password recovery</b>. If you forget it, your vault is gone — export a backup after you start.</div>
-        <div id="create-error" class="form-error hidden"></div>
-        <button type="submit" class="btn primary block">Create vault</button>
-        <button type="button" class="btn ghost block" id="create-demo">Explore with demo data →</button>
-      </form>
-
-      <!-- Unlock mode -->
-      <form id="unlock-form" class="hidden" autocomplete="off">
-        <label class="field">
-          <span>Master password</span>
-          <input type="password" id="unlock-pass" placeholder="Enter your password" autocomplete="current-password" required />
-        </label>
-        <div id="unlock-error" class="form-error hidden"></div>
-        <button type="submit" class="btn primary block">Unlock vault</button>
-        <div class="lock-links">
-          <button type="button" class="linklike" id="import-vault-btn">Import a backup file…</button>
-          <button type="button" class="linklike danger" id="forget-vault-btn">Delete vault from this browser</button>
+    <div class="gate-shell">
+      <header class="gate-header">
+        <div class="gate-identity">
+          <svg class="gate-mark" viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" transform="rotate(14 20 20)" d="M7 5h26a2 2 0 0 1 2 2v26a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm7 9v12h12V14Z"/></svg>
+          <span class="gate-wordmark">RoVault</span>
+          <span class="gate-edition">Web edition</span>
         </div>
-      </form>
+        <span class="gate-local"><i aria-hidden="true"></i> Local mode</span>
+      </header>
+
+      <main class="gate-stage" aria-label="Vault access">
+        <div class="gate-console">
+          <figure class="core-plate">
+            <div class="core-top" aria-hidden="true"><span class="core-label"><i class="core-stripes"></i> System visualizer</span><span class="core-model">RV / 01</span></div>
+            <div class="core-scene" aria-hidden="true">
+              <img class="core-object" src="images/vault-core.jpg" width="1024" height="1024" alt="" draggable="false" />
+              <svg class="core-guides" viewBox="0 0 500 340" preserveAspectRatio="xMidYMid meet" fill="none">
+                <g stroke="currentColor"><path d="M25 27v12m-6-6h12m444-6v12m-6-6h12M25 296v12m-6-6h12m444-6v12m-6-6h12"/><path d="M332 88h24l23-23h42M157 226h-26l-23 23H65"/><circle cx="332" cy="88" r="2.5"/><circle cx="157" cy="226" r="2.5"/></g>
+                <g fill="currentColor"><text x="388" y="58">A—01</text><text x="63" y="266">B—02</text></g>
+              </svg>
+            </div>
+            <figcaption class="core-caption">
+              <div><span class="core-index">Fig. 01 <b>/</b> Concept render</span><span class="core-name">Vault core<span>.</span></span></div>
+              <div class="core-serial" aria-hidden="true"><i></i>RV–CORE–001</div>
+            </figcaption>
+          </figure>
+
+          <section class="lock-card" aria-label="Authentication">
+            <div class="gate-kicker"><span class="gate-iconbox"><svg class="gate-icon" aria-hidden="true"><use href="#gate-lock"/></svg></span> Access control</div>
+
+            <form id="create-form" class="gate-form hidden" autocomplete="off" autocapitalize="none" spellcheck="false" aria-labelledby="create-heading">
+              <h1 id="create-heading">Create your vault<span>.</span></h1>
+              <p class="gate-intro">Give your Roblox accounts an encrypted home on this device.</p>
+              <label class="gate-label" for="create-pass">Master password</label>
+              <div class="gate-input">
+                <svg class="gate-icon" aria-hidden="true"><use href="#gate-key"/></svg>
+                <input type="password" id="create-pass" placeholder="Choose a strong password" autocomplete="new-password" aria-describedby="create-hint" required minlength="4" />
+                <button type="button" class="gate-reveal" aria-controls="create-pass" aria-label="Show master password" aria-pressed="false">
+                  <svg class="gate-icon" aria-hidden="true"><use href="#gate-eye"/></svg>
+                </button>
+              </div>
+              <label class="gate-label" for="create-pass2">Confirm password</label>
+              <div class="gate-input">
+                <svg class="gate-icon" aria-hidden="true"><use href="#gate-key"/></svg>
+                <input type="password" id="create-pass2" placeholder="Repeat your password" autocomplete="new-password" aria-describedby="create-hint" required minlength="4" />
+                <button type="button" class="gate-reveal" aria-controls="create-pass2" aria-label="Show confirmation password" aria-pressed="false">
+                  <svg class="gate-icon" aria-hidden="true"><use href="#gate-eye"/></svg>
+                </button>
+              </div>
+              <p class="gate-hint" id="create-hint"><svg class="gate-icon" aria-hidden="true"><use href="#gate-info"/></svg> Keep it safe. There’s no password recovery.</p>
+              <div id="create-error" class="form-error hidden" role="alert"></div>
+              <button type="submit" class="gate-submit">Create vault <svg class="gate-icon" aria-hidden="true"><use href="#gate-arrow"/></svg></button>
+              <div class="gate-links"><button type="button" class="gate-link" id="create-demo"><svg class="gate-icon" aria-hidden="true"><use href="#gate-grid"/></svg> Explore with demo data</button></div>
+            </form>
+
+            <form id="unlock-form" class="gate-form hidden" autocomplete="off" autocapitalize="none" spellcheck="false" aria-labelledby="unlock-heading">
+              <h1 id="unlock-heading">Unlock your vault<span>.</span></h1>
+              <p class="gate-intro">Enter your master password to access the Roblox accounts stored on this device.</p>
+              <label class="gate-label" for="unlock-pass">Master password</label>
+              <div class="gate-input">
+                <svg class="gate-icon" aria-hidden="true"><use href="#gate-key"/></svg>
+                <input type="password" id="unlock-pass" placeholder="Enter your password" autocomplete="current-password" required />
+                <button type="button" class="gate-reveal" aria-controls="unlock-pass" aria-label="Show master password" aria-pressed="false">
+                  <svg class="gate-icon" aria-hidden="true"><use href="#gate-eye"/></svg>
+                </button>
+              </div>
+              <div id="unlock-error" class="form-error hidden" role="alert"></div>
+              <button type="submit" class="gate-submit">Unlock vault <svg class="gate-icon" aria-hidden="true"><use href="#gate-arrow"/></svg></button>
+              <div class="gate-links">
+                <button type="button" class="gate-link" id="import-vault-btn"><svg class="gate-icon" aria-hidden="true"><use href="#gate-restore"/></svg> Import backup</button>
+                <button type="button" class="gate-link gate-danger" id="forget-vault-btn"><svg class="gate-icon" aria-hidden="true"><use href="#gate-trash"/></svg> Delete local vault</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </main>
+
+      <footer class="gate-footer">
+        <span class="gate-crypto"><svg class="gate-icon" aria-hidden="true"><use href="#gate-shield"/></svg> AES-256-GCM encryption <i></i> Device-local storage</span>
+        <span class="gate-footmark"><i aria-hidden="true">//</i> Roblox account manager</span>
+      </footer>
     </div>
-    <div class="lock-footer">Local-only · AES-256-GCM · Never sends your data anywhere except Roblox itself</div>
   </div>
 
   <!-- ===================== APP ===================== -->
@@ -112,7 +166,7 @@
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root"></div>
   <div id="ctx-menu" class="ctx hidden"></div>
-  <input type="file" id="vault-file-input" accept=".json,application/json" class="hidden-input" />
+  <input type="file" id="vault-file-input" accept=".json,application/json" class="hidden-input" aria-label="Vault backup file" tabindex="-1" />
 
   <script type="module" src="js/app.js"></script>
 </body>
